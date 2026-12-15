@@ -10,7 +10,7 @@ await mkdir(new URL('art/', target), { recursive: true })
 for (const file of ['app.js', 'selection.js', 'style.css', 'inter.woff2', 'OFL.txt', 'logo.svg', 'robots.txt']) {
   await copyFile(new URL(file, source), new URL(file, target))
 }
-for (const file of ['pond.js', 'site.css', 'art/frog.png', 'art/paw.png', 'art/eye.png', 'share.png']) {
+for (const file of ['pond.js', 'site.css', 'art/frog.png', 'art/paw.png', 'art/eye.png', 'learnathon.png']) {
   await copyFile(new URL(file, site), new URL(file, target))
 }
 
@@ -56,4 +56,4 @@ for (const preview of Object.values(sample.previews)) {
   if (preview.image) preview.image = difference(preview.image)
 }
 sample.layers = true
-await writeFile(new URL('sample.json', target), JSON.stringify(sample))
+await writeFile(new URL('learnathon.json', target), JSON.stringify(sample))

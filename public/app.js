@@ -342,7 +342,7 @@ async function expandPreviews(sample) {
 async function init() {
   if (local) model = await api({ action: 'model' })
   else {
-    sample = globalThis.frogitSample ?? await (await fetch('./sample.json')).json()
+    sample = globalThis.frogitSample ?? await (await fetch(landing ? './learnathon.json' : './sample.json')).json()
     if (sample.layers) await expandPreviews(sample)
     model = sample.model
   }
