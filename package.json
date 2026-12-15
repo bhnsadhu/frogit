@@ -1,0 +1,30 @@
+{
+  "name": "click-to-keep",
+  "version": "0.1.0",
+  "description": "Click a visual change on your page. Export just its Git patch.",
+  "type": "module",
+  "bin": {
+    "click-to-keep": "bin/keep.js"
+  },
+  "engines": {
+    "node": ">=22.14"
+  },
+  "files": [
+    "bin",
+    "src",
+    "examples",
+    "public"
+  ],
+  "repository": "github:bhnsadhu/click-to-keep",
+  "scripts": {
+    "test": "node --test",
+    "start": "node bin/keep.js",
+    "demo": "node bin/keep.js demo"
+  },
+  "dependencies": {
+    "diff": "9.0.0",
+    "playwright-core": "1.66.0",
+    "pngjs": "7.0.0",
+    "postcss": "8.5.35"
+  }
+}
