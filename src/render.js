@@ -1,0 +1,61 @@
+import { chromium } from 'playwright-core'
+import { posix } from 'node:path'
+import { safeName } from './project.js'
+
+const origin = 'https://keep.invalid'
+const mime = {
+  html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8',
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', avif: 'image/avif', webp: 'image/webp',
+  gif: 'image/gif', svg: 'image/svg+xml', ico: 'image/x-icon', woff2: 'font/woff2', woff: 'font/woff',
+  ttf: 'font/ttf', otf: 'font/otf',
+}
+
+export async function launch() {
+  const choices = process.env.KEEP_CHROME ? [{ executablePath: process.env.KEEP_CHROME }] :
+    [{ channel: 'chrome' }, {}, { channel: 'msedge' }]
+  for (const opts of choices) {
+    try {
+      return await chromium.launch({ headless: true, ...opts, args: ['--disable-background-networking'] })
+    } catch { /* Try the next installed browser. */ }
+  }
+  throw new Error('Install Chrome or Edge, or set KEEP_CHROME to your Chromium executable.')
+}
+
+// Every render gets an isolated browser context. Serve only captured local files.
+// No project server, build, dependencies or page scripts are needed.
+export function renderer(browser, source, { width, height }) {
+  const blocked = new Set()
+  const folder = posix.dirname(source.page)
+  const prefix = folder === '.' ? '' : folder + '/'
+  async function draw(contents) {
+    const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1,
+      javaScriptEnabled: false, serviceWorkers: 'block', reducedMotion: 'reduce', colorScheme: 'light' })
+    try {
+      const tab = await ctx.newPage()
+      const target = origin + '/' + encodeURIComponent(posix.basename(source.page))
+      await ctx.route('**/*', async route => {
+        const req = route.request()
+        try {
+          const url = new URL(req.url())
+          if (url.origin !== origin || (req.isNavigationRequest() && req.url() !== target)) {
+            blocked.add(url.origin)
+            return await route.abort()
+          }
+          const file = prefix + decodeURIComponent(url.pathname.slice(1))
+          const type = mime[posix.extname(file).slice(1).toLowerCase()]
+          if (safeName(file) && type) {
+            const body = contents.get(file) ?? await source.asset(file)
+            if (body != null) return await route.fulfill({ contentType: type, body,
+              headers: { 'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; base-uri 'none'" } })
+          }
+          if (req.resourceType() !== 'script' && !file.endsWith('favicon.ico')) blocked.add(file)
+          await route.abort()
+        } catch { await route.abort().catch(() => {}) }
+      })
+      await tab.goto(target, { waitUntil: 'load', timeout: 12000 })
+      const image = await tab.screenshot({ timeout: 10000, animations: 'disabled' })
+      return image
+    } finally { await ctx.close() }
+  }
+  return { draw, blocked }
+}
