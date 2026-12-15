@@ -16,7 +16,7 @@
     "public",
     "!public/sample.json",
     "!public/share.png",
-    "!examples/portfolio/preview.json"
+    "!examples/learnathon/preview.json"
   ],
   "repository": "github:bhnsadhu/frogit",
   "scripts": {
@@ -27,7 +27,7 @@
     "offline": "node scripts/offline.js",
     "build": "node scripts/site.js",
     "trial": "node scripts/trial.js",
-    "portfolio": "node scripts/portfolio.js"
+    "learnathon": "node scripts/learnathon.js"
   },
   "dependencies": {
     "diff": "9.0.0",

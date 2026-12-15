@@ -1,0 +1,144 @@
+* { box-sizing: border-box; margin: 0; }
+
+body {
+  color: #f1f3f7;
+  background: #172b4c;
+  font: bold 13px Menlo, Consolas, monospace;
+}
+
+.ticker {
+  padding: 8px 0 8px 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  background: #ff6208;
+  color: #101d30;
+  border-bottom: 3px solid #101d30;
+  letter-spacing: .06em;
+  word-spacing: .2em;
+  text-transform: uppercase;
+}
+
+main {
+  position: relative;
+  max-width: 972px;
+  width: 90%;
+  margin: 34px auto;
+}
+
+header {
+  display: grid;
+  justify-items: start;
+  text-transform: uppercase;
+}
+
+header p { font-size: 11px; letter-spacing: .14em; }
+
+header strong, .status {
+  padding: 11px 16px;
+  background: #101d30;
+  box-shadow: 5px 5px #ff6208;
+}
+
+header strong {
+  margin-top: 8px;
+  font: 900 25px/1 "Arial Black", Arial, sans-serif;
+  letter-spacing: -.04em;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+  letter-spacing: .06em;
+  font-size: 12px;
+}
+
+.status::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #92a0b5;
+}
+
+.recap {
+  position: absolute;
+  top: 35px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  transform: rotate(8deg);
+  padding: 19px 25px;
+  border: 3px solid #101d30;
+  box-shadow: 6px 6px #f1f3f7;
+  font-size: 17px;
+  text-align: center;
+  color: #101d30;
+  background: #ff9286;
+}
+
+.recap svg { width: 67px; }
+
+.recap div {
+  padding: 5px 0 5px 20px;
+  border-left: 2px dashed #101d30;
+}
+
+.recap span {
+  display: block;
+  padding: 6px 0;
+  margin: 8px 12px 0;
+  font-size: 12px;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: #f1f3f7;
+  background: #101d30;
+}
+
+h1 svg {
+  display: block;
+  width: 101%;
+  margin: 34px 0 0 -1%;
+  overflow: visible;
+  font: 900 146px "Arial Black", Arial, sans-serif;
+  letter-spacing: -.038em;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2px;
+}
+
+.highlight {
+  color: #f1f3f7;
+  text-shadow: 6px 7px #101d30;
+}
+
+.intro {
+  margin-top: 19px;
+  font: 700 28px/1.12 "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: -.02em;
+}
+
+.browse {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-top: 31px;
+  padding: 13px 19px;
+  border: 3px solid #101d30;
+  box-shadow: 7px 7px #f1f3f7;
+  font: bold 15px Menlo, Consolas, monospace;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: #101d30;
+  background: #acfa52;
+}
+
+.browse span {
+  padding: 5px 9px;
+  color: #f1f3f7;
+  background: #101d30;
+}
+
+.browse svg { width: 18px; }

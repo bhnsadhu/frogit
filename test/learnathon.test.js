@@ -4,42 +4,42 @@ import test from 'node:test'
 import { applyPatch, parsePatch } from 'diff'
 import { hitTest } from '../public/selection.js'
 
-test('the portfolio demo exports only the selected CSS rules for all seven combinations', async () => {
-  const fixture = file => readFile(new URL('../examples/portfolio/' + file, import.meta.url), 'utf8')
+test('the Learnathon demo exports only the selected CSS rules for all seven combinations', async () => {
+  const fixture = file => readFile(new URL('../examples/learnathon/' + file, import.meta.url), 'utf8')
   const [before, after, json] = await Promise.all([
-    fixture('portfolio.css'), fixture('edited.css'), fixture('preview.json'),
+    fixture('learnathon.css'), fixture('edited.css'), fixture('preview.json'),
   ])
   const { model, previews } = JSON.parse(json)
-  assert.equal(model.name, 'bhanusadhu.com')
+  assert.equal(model.name, 'learnathon.bhanusadhu.com')
   assert.equal(model.revision, 'sample')
   assert.equal(model.page, 'index.html')
   assert.deepEqual([model.width, model.height, model.blocked], [1080, 680, 0])
   assert.deepEqual(model.changes.map(c => c.id), [0, 1, 2])
-  const targets = [
-    [[963, 40]],
-    [[426, 297]],
-    [[152, 584], [430, 584], [686, 584], [950, 584]],
-  ]
-  for (const [id, points] of targets.entries()) {
-    for (const [x, y] of points) assert.equal(hitTest(model.changes, x, y).selected, id)
+  assert.deepEqual(model.changes.map(c => c.label.split(' · ')[0]), ['.recap', '.highlight', '.browse'])
+  const targets = [[859, 150], [482, 408], [285, 606]]
+  for (const [id, [x, y]] of targets.entries()) {
+    assert.equal(hitTest(model.changes, x, y).selected, id)
   }
 
-  // Derive the expected file directly from the two stylesheets, independently
+  // Apply the expected color swaps directly to the original CSS, independently
   // of the code that splits edits and generates patches.
   const rules = [
-    /^\.nav__resume\s*\{[^}]*\}/m,
-    /^\[data-card="scentlens"\]\s*\{[^}]*\}/m,
-    /^\.band__value\s*\{[^}]*\}/m,
+    [/^\.recap\s*\{[^}]*\}/m, '#ff9286'],
+    [/^\.highlight\s*\{[^}]*\}/m, '#f1f3f7'],
+    [/^\.browse\s*\{[^}]*\}/m, '#acfa52'],
   ]
   assert.equal(Object.keys(previews).length, 7)
   for (let mask = 1; mask < 8; mask++) {
     const ids = [0, 1, 2].filter(id => mask & (1 << id))
     const result = previews[ids.join(',')]
-    assert.ok(result, 'Missing portfolio preview for ' + ids.join(','))
+    assert.ok(result, 'Missing Learnathon preview for ' + ids.join(','))
     let expected = before
-    for (const id of ids) expected = expected.replace(rules[id], after.match(rules[id])[0])
+    for (const id of ids) {
+      const [rule, color] = rules[id]
+      expected = expected.replace(rule, css => css.replace('#ff6208', color))
+    }
     assert.deepEqual(parsePatch(result.patch).map(file => [file.oldFileName, file.newFileName]),
-      [['a/portfolio.css', 'b/portfolio.css']])
+      [['a/learnathon.css', 'b/learnathon.css']])
     assert.equal(applyPatch(before, result.patch), expected)
     assert.ok(result.pixels > 0)
     assert.equal(result.unexpected, 0)
