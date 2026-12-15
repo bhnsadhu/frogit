@@ -3,7 +3,8 @@ import { hitTest } from './selection.js'
 const $ = selector => document.querySelector(selector)
 const $$ = selector => [...document.querySelectorAll(selector)]
 const token = location.hash.slice(1)
-const local = /^[a-f0-9]{64}$/.test(token)
+const landing = document.body.hasAttribute('data-landing')
+const local = !landing && /^[a-f0-9]{64}$/.test(token)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const picks = new Set()
 let model, sample, result, demo, frame, pending = 0, view = 'after'
@@ -45,6 +46,14 @@ async function mascot() {
 
 // Snap to the picked element and carry its numbered marker back to the frog.
 function catchEdit(id, point) {
+  if (landing) {
+    const box = $('.box[data-id="' + id + '"]')
+    if (!box || overlay.hidden) return
+    const r = box.getBoundingClientRect()
+    const at = point ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    document.dispatchEvent(new CustomEvent('frog:catch', { detail: { id, at } }))
+    return
+  }
   const frog = $('#frog')
   const mouth = frog.getBoundingClientRect()
   const box = $('.box[data-id="' + id + '"]')
@@ -118,7 +127,7 @@ $('#modal').onclick = e => {
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close()
 }
 
-const names = ['Cart style', 'Album title', 'Add to cart button']
+const names = landing ? ['Recap ticket', 'Headline', 'Browse button'] : ['Cart style', 'Album title', 'Add to cart button']
 const nameOf = change => demo ? names[change.id] || change.label : change.label
 
 function row(change, action, preview = false) {
@@ -126,7 +135,7 @@ function row(change, action, preview = false) {
   const info = el('span')
   const label = nameOf(change)
   const location = change.file + ':' + change.line
-  const subtitle = !change.pixels ? 'No visible change · ' + location :
+  const subtitle = landing ? ['Coral pink', 'Off-white', 'Lime green'][change.id] : !change.pixels ? 'No visible change · ' + location :
     demo ? change.label.split(' · ')[0] + ' in ' + change.file : location
   info.append(el('span', 'label', label), el('span', 'source', subtitle))
   button.dataset.id = change.id
@@ -285,7 +294,8 @@ $('#view').onclick = () => {
   }
   const note = demo ? 'Apply this patch from the root of a clean Frogit checkout.' :
     'Use a clean checkout of ' + model.revision.slice(0, 12) + '. Your current working files already contain these edits.'
-  const command = 'git apply --check ' + (demo ? '--directory=examples/shop ' : '') + 'frogit.patch'
+  const example = landing ? 'learnathon' : 'shop'
+  const command = 'git apply --check ' + (demo ? '--directory=examples/' + example + ' ' : '') + 'frogit.patch'
   modal('Your patch', code, el('p', '', note + ' Check the downloaded file first.'), el('pre', '', command), el('p', '', 'Remove --check to apply it.'))
 }
 $('#download').onclick = () => {
@@ -338,13 +348,13 @@ async function init() {
   }
   demo = model.revision === 'sample'
   $('#story').hidden = !demo
-  $('#file').textContent = model.page
-  $('#project').textContent = demo ? 'Record shop demo · shop.css' : model.name + ' · ' + model.page + ' · ' + model.revision.slice(0, 7)
+  $('#file').textContent = landing ? model.name : model.page
+  $('#project').textContent = landing ? 'Static UIUC Learnathon example · learnathon.css' : demo ? 'Record shop demo · shop.css' : model.name + ' · ' + model.page + ' · ' + model.revision.slice(0, 7)
   const details = [model.width + ' × ' + model.height, 'Static HTML + CSS']
   if (model.blocked) details.push(model.blocked + ' unavailable resources')
   if (model.skipped) details.push(model.skipped + ' modified files skipped')
   $('#detail').textContent = details.join('  ·  ')
-  if (demo) $('#lead').textContent = 'Try the record shop. Keep the orange button and get just its Git patch.'
+  if (demo && !landing) $('#lead').textContent = 'Try the record shop. Keep the orange button and get just its Git patch.'
   screen.width = model.width
   screen.height = model.height
   canvas.style.maxWidth = Math.floor(850 * model.width / model.height) + 'px'
@@ -353,8 +363,17 @@ async function init() {
   await screen.decode()
   $('#loading').hidden = true
   $('.workspace').hidden = false
+  if (landing) {
+    document.addEventListener('frog:select', event => {
+      if (!model.changes.some(c => c.id === event.detail)) return
+      picks.clear()
+      picks.add(event.detail)
+      update()
+    })
+    document.dispatchEvent(new Event('frog:ready'))
+  }
 }
-mascot().catch(() => { $('#frog').append($('.brand img').cloneNode()) })
+if (!landing) mascot().catch(() => { $('#frog').append($('.brand img').cloneNode()) })
 init().catch(() => {
   $('#loading').textContent = local || location.hostname === '127.0.0.1' ?
     'Could not load this session. Open the full link from the terminal or run Frogit again.' :

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Frogit · Keep the change</title>
+  <meta name="description" content="Your coding agent changed three things. Click the one you want and get a checked Git patch. Try Frogit on the UIUC Learnathon example, then run it locally on HTML and CSS.">
+  <link rel="canonical" href="https://frogit.bhanusadhu.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Frogit · Keep the change.">
+  <meta property="og:description" content="Click the part of a redesign you want to keep. Get a Git patch for just that edit.">
+  <meta property="og:image" content="https://frogit.bhanusadhu.com/share.png">
+  <meta property="og:image:alt" content="A lime green frog catches a flying event ticket with its pink tongue.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#080909">
+  <link rel="icon" type="image/svg+xml" href="./logo.svg">
+  <link rel="preload" href="./inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./art/frog.png" as="image">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./site.css">
+  <script type="module" src="./pond.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body data-landing>
+  <header class="navline wrap" id="top">
+    <a class="brand" href="#top" aria-label="Frogit home"><img src="./logo.svg" width="38" height="30" alt="">frogit</a>
+    <nav aria-label="Main">
+      <a href="#demo">Demo</a>
+      <a href="#story">Why Frogit</a>
+      <a href="#guide">How it works</a>
+    </nav>
+    <a class="repo" href="https://github.com/bhnsadhu/frogit" target="_blank" rel="noreferrer"><!--github-->Star on GitHub</a>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="pitch wrap">
+        <h1><span>Keep the change.</span></h1>
+        <p>Your AI agent edited the whole page. Click the part you want&nbsp;to&nbsp;keep and get a Git patch for just that edit.</p>
+        <div class="start">
+          <a class="go" href="#demo">Try the demo</a>
+          <button class="copy" data-copy="npx github:bhnsadhu/frogit" aria-label="Copy the Frogit command"><code>npx github:bhnsadhu/frogit</code><!--copy--></button>
+        </div>
+      </div>
+      <div class="pond" aria-label="Catch a Learnathon edit">
+        <div class="character big">
+          <!--character-->
+        </div>
+        <button class="fly f-ticket" data-catch="0" aria-label="Keep the pink recap ticket">
+          <span class="float"><!--wings-->
+            <svg class="ticket" viewBox="0 0 112 128" aria-hidden="true">
+              <defs>
+                <linearGradient id="paper" x1="0" y1="0" x2=".7" y2="1">
+                  <stop stop-color="#ffd7cc"/><stop offset=".35" stop-color="#ffaaa1"/><stop offset="1" stop-color="#fb6f69"/>
+                </linearGradient>
+                <path id="ticket-shape" d="M12 2H96Q104 2 104 10V81A10 10 0 0 0 104 101V113Q104 121 96 121H12Q4 121 4 113V101A10 10 0 0 0 4 81V10Q4 2 12 2Z"/>
+              </defs>
+              <use href="#ticket-shape" x="3" y="5" fill="#b84439"/>
+              <use href="#ticket-shape" fill="url(#paper)" stroke="#ffd3c8" stroke-width="1.5"/>
+              <path d="M19 91H89" stroke="#622430" stroke-width="2.5" stroke-dasharray="6 5"/>
+              <path d="M54 20V74M27 47H81M35 28L73 66M73 28L35 66" fill="none" stroke="#311622" stroke-width="10"/>
+              <path d="M22 106H86" stroke="#602128" stroke-width="7" stroke-dasharray="2 3 5 2 2 5 4 3"/>
+            </svg>
+          </span>
+        </button>
+        <button class="fly f-browse" data-catch="2" aria-label="Keep the green browse button">
+          <span class="float"><!--wings--><span class="browse-key">Browse</span></span>
+        </button>
+        <button class="fly f-type" data-catch="1" aria-label="Keep the white headline">
+          <span class="float"><!--wings--><span class="type-key">Aa</span></span>
+        </button>
+      </div>
+    </section>
+    <section id="demo" class="demo" aria-labelledby="demo-title">
+      <div class="wrap">
+        <div class="section-copy reveal">
+          <h2 tabindex="-1" id="demo-title">One request. Three edits.</h2>
+          <p id="lead">You asked for a green Browse button. Your agent changed the ticket and headline too. Click Browse to keep just the button.</p>
+        </div>
+        <div class="sample" data-ui>
+          <div class="character mini"><!--character--></div>
+          <!--picker-->
+        </div>
+        <div class="footnote"><span id="project"></span><span id="detail"></span></div>
+      </div>
+    </section>
+    <section id="story" class="wrap story reveal" aria-labelledby="why">
+      <h2 id="why">Why I built<br> Frogit.</h2>
+      <div class="prose">
+        <p>I was scrolling through Reddit when I saw a developer who’d asked their coding agent for <a href="https://www.reddit.com/comments/1yk88hd/" target="_blank" rel="noreferrer">one more form field</a>. They got the field. They also got renamed functions, moved styles, and a rewrite to review.</p>
+        <p>Then I saw someone say they’d <a href="https://www.reddit.com/comments/1yiifdj/" target="_blank" rel="noreferrer">lost three hours of work</a> after asking their agent to change one design detail.</p>
+        <p>An agent can change a dozen things in one go. On the page, I can point to the one I like in a second. Why should I have to find it again in a diff?</p>
+        <p>That’s what the frog is for.</p>
+      </div>
+    </section>
+    <section id="guide" class="guide">
+      <div class="wrap">
+        <div class="reveal section-copy">
+          <h2>Try it on your next edit.</h2>
+          <p>Run Frogit after your agent finishes and before you commit. Your code stays on your machine.</p>
+        </div>
+        <ol class="steps">
+          <li class="reveal"><div><h3>Start in your repo.</h3><p>Run this in a Git project with changes to tracked HTML or CSS. It compares your working files with the last commit.</p></div>
+            <button class="copy" data-copy="npx github:bhnsadhu/frogit" aria-label="Copy command to run locally"><code>npx github:bhnsadhu/frogit</code><!--copy--></button>
+          </li>
+          <li class="reveal"><div><h3>Click what you like.</h3><p>Frogit renders the page with each edit left out in turn. That tells it which pixels an edit changed. If two overlap, you choose.</p></div>
+            <div class="swatch" aria-hidden="true"><span>Original</span><span class="stub">Browse</span><span class="stub green">Browse</span><span>Your pick</span></div>
+          </li>
+          <li class="reveal"><div><h3>Take the patch.</h3><p>Review the code, then download it. Frogit tests the patch in a temporary folder. Apply it to a clean copy of the base commit. Your current files stay intact.</p></div>
+            <div class="delta" aria-label="The chosen background color change"><code>− background: #ff6208;</code><code>+ background: #acfa52;</code></div>
+          </li>
+        </ol>
+        <p class="support">Works with static HTML and CSS. Page scripts stay off. Requires Git, Node.js 22.14+ and Chrome or Edge.</p>
+        <details>
+          <summary>How do I use the patch?</summary>
+          <p>For your own project, start in a clean checkout of the commit shown by Frogit. Your working copy already contains the edits. Check the file first, then apply it and review the result.</p>
+          <pre>git apply --check ~/Downloads/frogit.patch
+git apply ~/Downloads/frogit.patch
+git diff</pre>
+          <p>For the UIUC demo, use the <a href="https://github.com/bhnsadhu/frogit/tree/main/examples/learnathon" target="_blank" rel="noreferrer"><strong>Learnathon sample</strong></a> in a fresh Frogit checkout. From the repository root, run this check. Remove <code>--check</code> to apply it.</p>
+          <pre>git apply --check --directory=examples/learnathon ~/Downloads/frogit.patch</pre>
+          <p>These commands assume your download is in the Downloads folder. Adjust the path if you saved it elsewhere.</p>
+        </details>
+        <button id="how" class="go">Run locally</button>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top" aria-label="Frogit home"><img src="./logo.svg" width="34" height="27" alt="">frogit</a>
+    <a href="https://github.com/bhnsadhu/frogit#readme" target="_blank" rel="noreferrer">Docs</a>
+    <a href="https://github.com/bhnsadhu/frogit" target="_blank" rel="noreferrer">GitHub</a>
+  </footer>
+  <!--dialogs-->
+  <canvas id="lick" aria-hidden="true"></canvas>
+  <div class="caught-token" aria-hidden="true" hidden></div>
+  <div id="notice" role="status"></div>
+</body>
+</html>
