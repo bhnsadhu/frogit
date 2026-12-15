@@ -14,7 +14,8 @@
     "src",
     "examples",
     "public",
-    "!public/sample.json"
+    "!public/sample.json",
+    "!public/share.png"
   ],
   "repository": "github:bhnsadhu/frogit",
   "scripts": {
@@ -22,12 +23,15 @@
     "start": "node bin/frogit.js",
     "demo": "node bin/frogit.js demo",
     "sample": "node scripts/sample.js",
-    "offline": "node scripts/offline.js"
+    "offline": "node scripts/offline.js",
+    "build": "node scripts/site.js",
+    "trial": "node scripts/trial.js"
   },
   "dependencies": {
     "diff": "9.0.0",
     "playwright-core": "1.66.0",
     "pngjs": "7.0.0",
     "postcss": "8.5.35"
-  }
+  },
+  "homepage": "https://frogit.bhanusadhu.com"
 }

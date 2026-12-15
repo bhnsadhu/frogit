@@ -287,10 +287,33 @@ $('#download').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
 
+async function expandPreviews(sample) {
+  const base = new Image()
+  base.src = sample.model.before
+  await base.decode()
+  const sheet = el('canvas')
+  sheet.width = base.naturalWidth
+  sheet.height = base.naturalHeight
+  const context = sheet.getContext('2d')
+  async function expand(url) {
+    const layer = new Image()
+    layer.src = url
+    await layer.decode()
+    context.drawImage(base, 0, 0)
+    context.drawImage(layer, 0, 0)
+    return sheet.toDataURL()
+  }
+  sample.model.after = await expand(sample.model.after)
+  for (const item of Object.values(sample.previews)) {
+    if (item.image) item.image = await expand(item.image)
+  }
+}
+
 async function init() {
   if (local) model = await api({ action: 'model' })
   else {
     sample = globalThis.frogitSample ?? await (await fetch('./sample.json')).json()
+    if (sample.layers) await expandPreviews(sample)
     model = sample.model
   }
   demo = model.revision === 'sample'

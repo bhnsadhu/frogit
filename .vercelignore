@@ -1,0 +1,9 @@
+.work/
+.taste-skill/
+.env*
+node_modules/
+coverage/
+*.tgz
+docs/
+test/
+dist/
