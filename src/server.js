@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/selection.js', ['selection.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/logo.svg', ['logo.svg', 'image/svg+xml']],
   ['/robots.txt', ['robots.txt', 'text/plain; charset=utf-8']],
