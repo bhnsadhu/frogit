@@ -275,6 +275,15 @@ $('#download').onclick = () => {
   document.body.append(a)
   a.click()
   a.remove()
+  const status = $('#status')
+  const message = status.textContent
+  const version = pending
+  if (message !== 'Downloading frogit.patch…') {
+    status.textContent = 'Downloading frogit.patch…'
+    setTimeout(() => {
+      if (pending === version) status.textContent = message
+    }, 2200)
+  }
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
 
