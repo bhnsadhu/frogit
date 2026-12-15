@@ -90,7 +90,27 @@ function modal(title, ...items) {
   $('#content').replaceChildren(...items)
   $('#modal').showModal()
 }
-$('#how').onclick = () => modal('Run Frogit locally', $('#run').content.cloneNode(true))
+$('#how').onclick = () => {
+  modal('Run Frogit locally', $('#run').content.cloneNode(true))
+  for (const button of $$('.command button')) {
+    const command = button.previousElementSibling
+    button.setAttribute('aria-label', 'Copy ' + command.textContent)
+    button.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(command.textContent)
+        button.textContent = 'Copied'
+      } catch {
+        const range = document.createRange()
+        range.selectNodeContents(command)
+        const selection = window.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+        button.textContent = 'Selected'
+      }
+      setTimeout(() => { button.textContent = 'Copy' }, 2000)
+    }
+  }
+}
 $('#close').onclick = () => $('#modal').close()
 $('#modal').onclick = e => {
   if (e.target !== $('#modal')) return

@@ -42,6 +42,15 @@ test('the standalone mobile demo previews and downloads every patch offline with
     })
     assert.ok(src === expected, 'The rendered comparison must match the chosen preview')
   }
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async value => { window.copied = value } },
+  }))
+  await button('Run locally').click()
+  for (const command of ['npx github:bhnsadhu/frogit', 'npx github:bhnsadhu/frogit demo']) {
+    await button('Copy ' + command).click()
+    assert.equal(await page.evaluate(() => window.copied), command)
+  }
+  await page.keyboard.press('Escape')
   await button('Original').click()
   assert.ok(await targets.isHidden())
   await checkScreen(model.before)
