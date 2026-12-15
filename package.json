@@ -15,7 +15,8 @@
     "examples",
     "public",
     "!public/sample.json",
-    "!public/share.png"
+    "!public/share.png",
+    "!examples/portfolio/preview.json"
   ],
   "repository": "github:bhnsadhu/frogit",
   "scripts": {
@@ -25,7 +26,8 @@
     "sample": "node scripts/sample.js",
     "offline": "node scripts/offline.js",
     "build": "node scripts/site.js",
-    "trial": "node scripts/trial.js"
+    "trial": "node scripts/trial.js",
+    "portfolio": "node scripts/portfolio.js"
   },
   "dependencies": {
     "diff": "9.0.0",
