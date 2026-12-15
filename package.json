@@ -1,10 +1,10 @@
 {
-  "name": "click-to-keep",
+  "name": "frogit",
   "version": "0.1.0",
   "description": "Click a visual change on your page. Export just its Git patch.",
   "type": "module",
   "bin": {
-    "click-to-keep": "bin/keep.js"
+    "frogit": "bin/frogit.js"
   },
   "engines": {
     "node": ">=22.14"
@@ -13,13 +13,16 @@
     "bin",
     "src",
     "examples",
-    "public"
+    "public",
+    "!public/sample.json"
   ],
-  "repository": "github:bhnsadhu/click-to-keep",
+  "repository": "github:bhnsadhu/frogit",
   "scripts": {
     "test": "node --test",
-    "start": "node bin/keep.js",
-    "demo": "node bin/keep.js demo"
+    "start": "node bin/frogit.js",
+    "demo": "node bin/frogit.js demo",
+    "sample": "node scripts/sample.js",
+    "offline": "node scripts/offline.js"
   },
   "dependencies": {
     "diff": "9.0.0",

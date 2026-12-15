@@ -12,3 +12,15 @@ test('overlapping movement and style changes require a choice', () => {
   assert.deepEqual(hitTest(changes, 153, 95), { choices: [1], selected: 1 })
   assert.deepEqual(hitTest(changes, 120, 100), { choices: [], selected: null })
 })
+
+test('scaled clicks still reach the outlined edge, with exact hits taking priority', () => {
+  const changes = [
+    { id: 0, boxes: [{ x: 140, y: 413, w: 920, h: 44 }] },
+    { id: 1, boxes: [{ x: 140, y: 459, w: 920, h: 20 }] },
+  ]
+  const outline = 3 * 1200 / 820
+  assert.equal(hitTest(changes, 600, 412.2, outline).selected, 0)
+  assert.equal(hitTest(changes, 600, 459, outline).selected, 1)
+  assert.deepEqual(hitTest(changes, 600, 458, outline).choices, [0, 1])
+  assert.deepEqual(hitTest(changes, 600, 400, outline).choices, [])
+})
