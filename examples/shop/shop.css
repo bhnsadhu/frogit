@@ -1,0 +1,136 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0 auto;
+  width: min(980px, 91%);
+  background: #faf7ee;
+  color: #251f21;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+
+header, nav, .brand, .bag, main {
+  display: flex;
+  align-items: center;
+}
+
+header {
+  height: 112px;
+  justify-content: space-between;
+}
+
+.brand {
+  gap: 9px;
+  font-size: 34px;
+  font-weight: 750;
+  letter-spacing: -2px;
+}
+
+nav {
+  gap: 36px;
+  font-size: 19px;
+  font-weight: 500;
+}
+
+.bag {
+  justify-content: center;
+  gap: 10px;
+  width: 138px;
+  height: 54px;
+  font-size: 19px;
+  font-weight: 600;
+  background: #ece8dd;
+  color: #251f21;
+  border-radius: 8px;
+}
+
+main {
+  min-height: 524px;
+  justify-content: space-between;
+}
+
+figure {
+  width: 55%;
+  position: relative;
+  margin: 0;
+}
+
+.vinyl {
+  position: absolute;
+  right: 0;
+  top: 1.5%;
+  width: 72%;
+  aspect-ratio: 1;
+  border: 3px solid #171619;
+  border-radius: 50%;
+  box-shadow: 3px 10px 14px #3b21132b, inset 0 0 0 2px #666368;
+  background:
+    radial-gradient(circle, #f99562 0 22%, #251f21 22.4% 24%, transparent 24.5%),
+    repeating-radial-gradient(circle, #ffffff12 0 .5px, #0003 1px 1.7px, transparent 2px 2.5px),
+    radial-gradient(circle, transparent 42%, #03030399 42.3% 43%, transparent 43.5% 56%, #03030399 56.2% 57%, transparent 57.4% 68%, #111013 68.5%),
+    conic-gradient(from 20deg, #171719, #666469 10%, #161518 18%, #0a0a0b 23%, #212125 28%, #58575b 34%, #101011 43%, #101012 64%, #414145 80%, #171719);
+}
+
+.sleeve {
+  position: relative;
+  display: block;
+  width: 74%;
+  box-shadow: 2px 4px 6px #24121336, 2px 20px 27px -8px #34171145;
+}
+
+article { width: 39%; }
+h1, p { margin: 0; }
+
+.artist {
+  font-size: 25px;
+  letter-spacing: -.7px;
+}
+
+.title {
+  margin: 7px 0 18px;
+  font: 650 78px/92px "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: -4px;
+}
+
+.price {
+  font-size: 29px;
+  font-weight: 550;
+  letter-spacing: -1px;
+}
+
+.description {
+  margin-top: 22px;
+  font-size: 20px;
+  line-height: 1.42;
+  color: #594f49;
+}
+
+.format {
+  margin: 23px 0 21px;
+  font-size: 18px;
+  font-weight: 550;
+}
+
+.buy {
+  width: 100%;
+  height: 67px;
+  border: 0;
+  font: 600 23px "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: -.5px;
+  color: white;
+  background: #272328;
+  border-radius: 3px;
+}
+
+@media (max-width: 1000px) {
+  .title { font-size: 7.7vw; }
+}
+
+@media (max-width: 760px) {
+  header { height: 90px; }
+  nav { display: none; }
+  .bag { width: 108px; height: 46px; font-size: 16px; }
+  .brand { font-size: 28px; }
+  main { flex-direction: column; gap: 36px; padding: 30px 0; }
+  figure, article { width: min(520px, 100%); }
+  .title { font-size: min(16vw, 84px); line-height: 1.1; }
+}

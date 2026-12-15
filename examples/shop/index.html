@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Afterglow by Mira Vale · Waxroom</title>
+  <link rel="stylesheet" href="shop.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="43" height="43" viewBox="0 0 44 44" aria-hidden="true">
+        <circle cx="22" cy="22" r="21" fill="currentColor"/>
+        <g fill="none" stroke="#faf7ee" stroke-width="1.7">
+          <circle cx="22" cy="22" r="5" fill="#faf7ee"/>
+          <path d="M6 22a16 16 0 0 1 16-16M10 22a12 12 0 0 1 12-12M38 22a16 16 0 0 1-16 16M34 22a12 12 0 0 1-12 12"/>
+        </g>
+        <circle cx="22" cy="22" r="2"/>
+      </svg>
+      Waxroom
+    </div>
+    <nav><span>Records</span><span>Artists</span><span>Journal</span></nav>
+    <div class="bag">
+      <svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M3 7h16l1 14H2L3 7ZM7 10V6a4 4 0 1 1 8 0v4"/>
+      </svg>
+      Cart (0)
+    </div>
+  </header>
+  <main>
+    <figure>
+      <div class="vinyl"></div>
+      <svg class="sleeve" viewBox="0 0 400 400" role="img" aria-label="A golden sun setting over a mountain lake on the Afterglow record sleeve">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="#fb5840"/>
+            <stop offset="1" stop-color="#ffa16d"/>
+          </linearGradient>
+          <filter id="paper">
+            <feTurbulence type="fractalNoise" baseFrequency=".78" numOctaves="3" stitchTiles="stitch"/>
+            <feColorMatrix type="saturate" values="0"/>
+          </filter>
+          <path id="bird" d="M0 0q6 0 10 5Q15-3 25-3Q17-1 10 8Q5 2 0 0"/>
+        </defs>
+        <path fill="url(#sky)" d="M0 0h400v400H0z"/>
+        <circle fill="#ffdf96" cx="240" cy="165" r="110"/>
+        <g fill="#42223a">
+          <use href="#bird" x="108" y="106"/>
+          <use href="#bird" transform="translate(151 96) scale(.72)"/>
+          <use href="#bird" transform="translate(88 125) scale(.55)"/>
+        </g>
+        <path fill="#f27850" d="M0 168l42 1 74-15 61 24 17-5 35 8 40-23 14-1 20-13 7 6 22-9 30 7 38-17v134H0z"/>
+        <path fill="#e34e3e" d="M0 122q28 8 54 23t67 12q31 0 66 26t86 27l127-46v126H0z"/>
+        <path fill="#be3842" d="M400 116l-26 18-14 2-25 26-21 5-12 8-14-1-57 37-65 13-32 38h266z"/>
+        <path fill="#8c2c41" d="M0 152q24 1 54 20 28 18 62 18t60 13q43 14 82 21l142 13v66H0z"/>
+        <path fill="#63243f" d="M400 157q-20 10-42 28t-48 12q-30 0-70 22t-94 22l-44 30h298z"/>
+        <path fill="#fd8b5d" d="M0 235h400v165H0z"/>
+        <path fill="#ffd78a" d="M208 235h79l-36 2 25 1-58 3 49 1-22 3 35 3-83 2 32 3-16 1 43 2-3 2-59 2 45 4-54 3v3l109-1-97 5 42 3-11 3 54 3-128 6 74-9-47-5 18-3-27-6 39-3-23-5 39-4-27-3 32-3-22-4 12-2-20-2 32-2z"/>
+        <path fill="#4c203a" d="M0 182q30 5 66 30 26 18 82 16l40 8-65 4 33 4-76 4 49 11L0 274z"/>
+        <path fill="#8e2a40" d="M400 207q-42 20-73 21l-41 7 61 6-33 4 86 8z"/>
+        <path fill="#3c1c32" d="M400 229q-43 31-118 34l-48 6 41 3-14 4 53 3-92 9 178 20z"/>
+        <path fill="#2a192d" d="M0 221q27 9 63 36 20 15 57 10l36 8-24 1 70 11-50 4 112 4q54-25 136-29v134H0z"/>
+        <g fill="#ffebc5" text-anchor="middle">
+          <text x="202" y="38" font-family="Arial, sans-serif" font-weight="700" font-size="15" letter-spacing="6">MIRA VALE</text>
+          <text x="193" y="368" font-family="Georgia, serif" font-size="80" font-style="italic" letter-spacing="-5">Afterglow</text>
+        </g>
+        <rect width="400" height="400" filter="url(#paper)" opacity=".31" style="mix-blend-mode:soft-light"/>
+      </svg>
+    </figure>
+    <article>
+      <p class="artist">Mira Vale</p>
+      <h1 class="title">Afterglow</h1>
+      <p class="price">$32.00</p>
+      <p class="description">Electric piano and pedal steel, recorded at dusk in the Mojave Desert.</p>
+      <p class="format">12″ LP &nbsp;·&nbsp; 180g black vinyl</p>
+      <button class="buy" type="button">Add to cart</button>
+    </article>
+  </main>
+</body>
+</html>

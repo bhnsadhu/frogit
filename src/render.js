@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core'
 import { posix } from 'node:path'
 import { safeName } from './project.js'
 
-const origin = 'https://keep.invalid'
+const origin = 'https://frogit.invalid'
 const mime = {
   html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8',
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', avif: 'image/avif', webp: 'image/webp',
@@ -11,14 +11,14 @@ const mime = {
 }
 
 export async function launch() {
-  const choices = process.env.KEEP_CHROME ? [{ executablePath: process.env.KEEP_CHROME }] :
+  const choices = process.env.FROGIT_CHROME ? [{ executablePath: process.env.FROGIT_CHROME }] :
     [{ channel: 'chrome' }, {}, { channel: 'msedge' }]
   for (const opts of choices) {
     try {
-      return await chromium.launch({ headless: true, ...opts, args: ['--disable-background-networking'] })
+      return await chromium.launch({ headless: true, handleSIGINT: false, handleSIGTERM: false, ...opts, args: ['--disable-background-networking'] })
     } catch { /* Try the next installed browser. */ }
   }
-  throw new Error('Install Chrome or Edge, or set KEEP_CHROME to your Chromium executable.')
+  throw new Error('Install Chrome or Edge, or set FROGIT_CHROME to your Chromium executable.')
 }
 
 // Every render gets an isolated browser context. Serve only captured local files.

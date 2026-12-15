@@ -89,7 +89,7 @@ export function patchFor(edits, contents) {
 // Verify against the captured base in a separate directory. Never touch the index.
 export async function verify(edits, contents, patch) {
   if (!patch) throw new Error('Select at least one changed region.')
-  const folder = await mkdtemp(join(tmpdir(), 'keep-check-'))
+  const folder = await mkdtemp(join(tmpdir(), 'frogit-check-'))
   try {
     for (const [file, { before }] of edits) {
       if (!safeName(file)) throw new Error('Unsupported file path.')

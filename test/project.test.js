@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { project, patchFor, verify, safeName } from '../src/project.js'
 
 test('read staged and working edits and verify a partial patch without touching the checkout', async t => {
-  const cwd = await mkdtemp(join(tmpdir(), 'keep-case-'))
+  const cwd = await mkdtemp(join(tmpdir(), 'frogit-case-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
     '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.autocrlf=false', ...args], { cwd })
