@@ -409,7 +409,7 @@ $('#download').onclick = () => {
 
 async function expandPreviews(sample) {
   const base = new Image()
-  base.src = sample.model.before
+  base.src = sample.targets ? sample.after : sample.model.before
   await base.decode()
   const sheet = el('canvas')
   sheet.width = base.naturalWidth
@@ -423,6 +423,12 @@ async function expandPreviews(sample) {
     context.drawImage(layer, 0, 0)
     return sheet.toDataURL()
   }
+  if (sample.targets) {
+    for (const target of sample.targets) {
+      for (const item of target.versions) if (item.image) item.image = await expand(item.image)
+    }
+    return
+  }
   sample.model.after = await expand(sample.model.after)
   for (const item of Object.values(sample.previews)) {
     if (item.image) item.image = await expand(item.image)
@@ -431,10 +437,17 @@ async function expandPreviews(sample) {
 
 async function init() {
   if (local) model = await api({ action: 'model' })
-  else {
-    sample = globalThis.frogitSample ?? await (await fetch(landing ? './learnathon.json' : './sample.json')).json()
+  else if (landing) {
+    model = await (await fetch('./versions.json')).json()
+    if (model.layers) await expandPreviews(model)
+  } else {
+    sample = globalThis.frogitSample ?? await (await fetch('./sample.json')).json()
     if (sample.layers) await expandPreviews(sample)
     model = sample.model
+  }
+  if (model.targets) {
+    const { showHistory } = await import('./versions.js')
+    return showHistory({ model, api, landing, el, modal, catchEdit })
   }
   demo = model.revision === 'sample'
   $('#story').hidden = !demo
@@ -454,16 +467,7 @@ async function init() {
   await screen.decode()
   $('#loading').hidden = true
   $('.workspace').hidden = false
-  if (landing) {
-    document.addEventListener('frog:select', event => {
-      if (!model.changes.some(c => c.id === event.detail)) return
-      model.kept = null
-      picks.clear()
-      picks.add(event.detail)
-      update()
-    })
-    document.dispatchEvent(new Event('frog:ready'))
-  }
+
 }
 if (!landing) mascot().catch(() => { $('#frog').append($('.brand img').cloneNode()) })
 init().catch(() => {

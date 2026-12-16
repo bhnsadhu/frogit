@@ -88,11 +88,11 @@
     <div id="content"></div>
   </dialog>
   <template id="run">
-    <p>Ask your agent to leave tracked HTML and CSS edits unstaged. Run this at your Git repo’s root. Keep selected requires a comparison with your last commit (HEAD).</p>
+    <p>Run this at the root of a trusted Git project with tracked HTML and CSS. Click an element to compare its current look with earlier versions.</p>
     <div class="command"><code>npx github:bhnsadhu/frogit</code><button>Copy</button></div>
-    <p>Click Keep selected to save only your picks. Frogit backs up the reviewed files in your local Git directory. Undo restores them in the same session. Try the record shop demo without changing files.</p>
+    <p>Choose Use this version to save and Undo to bring back the previous files during the session. Try the Learnathon example without changing any files.</p>
     <div class="command"><code>npx github:bhnsadhu/frogit demo</code><button>Copy</button></div>
-    <p>Use Node.js 22.14+, Git and Chrome or Edge. Page scripts stay off. For another page, add <code>--page public/index.html</code>. Press Ctrl+C to stop.</p>
+    <p>Use Node.js 22.14+, Git and Chrome or Edge. Add <code>--page public/index.html</code> to select another page or <code>--review</code> to review uncommitted edits. Press Ctrl+C to stop.</p>
   </template>
   <svg id="tongue" aria-hidden="true"><path stroke="#151614" stroke-width="12"/><path stroke="#ff83a3" stroke-width="8"/><circle r="9" fill="#ff83a3" stroke="#151614" stroke-width="2"/></svg>
   <span id="caught" class="number" hidden aria-hidden="true"></span>

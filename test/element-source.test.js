@@ -89,3 +89,18 @@ test('missing, malformed, duplicate or nested rules and page roots are left inta
     assert.equal(result.get(css), '.buy{}')
   }
 })
+
+test('respects optional end tags and unquoted attribute boundaries and skips duplicate styles', () => {
+  const cases = [
+    ['li', '<ul><li>New<li class=buy>Pay</ul>', '<ul><li class=buy>Buy<li>Other</ul>',
+      '<ul><li>New<li class=buy>Buy</ul>', 1],
+    ['img', '<img class=buy src=foo/>', '<img class=buy src=bar style=width:1em>',
+      '<img class=buy src=foo/ style=width:1em>', 0],
+    ['input', '<input class=buy style="color:red" style="color:blue">', '<input class=buy>',
+      '<input class=buy style="color:red" style="color:blue">', 0],
+  ]
+  for (const [tag, now, old, expected, index] of cases) {
+    const result = restore(new Map([[page, now]]), new Map([[page, old]]), { key: { ...key, tag, index } })
+    assert.equal(result.get(page), expected)
+  }
+})

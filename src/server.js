@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/versions.js', ['versions.js', 'text/javascript; charset=utf-8']],
   ['/selection.js', ['selection.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/logo.svg', ['logo.svg', 'image/svg+xml']],
@@ -42,7 +43,7 @@ function single(req, name) {
 
 const MAX_BYTES = 16 * 1024
 
-async function readAction(req, count) {
+async function readAction(req, model) {
   if (Number(req.headers['content-length']) > MAX_BYTES) throw new RangeError()
   let size = 0
   const chunks = []
@@ -53,11 +54,18 @@ async function readAction(req, count) {
   }
   const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null
-  const { action, ids } = body
+  const { action, ids, target, choice } = body
   const keys = Object.keys(body).length
   if (keys === 1 && action === 'model') return body
   const versioned = Number.isSafeInteger(body.version) && body.version >= 0
   if (keys === 2 && action === 'undo' && versioned) return body
+  if (model.targets) {
+    if (!Number.isInteger(target) || target < 0 || target >= model.targets.length) return null
+    if (keys === 2 && action === 'versions') return body
+    if (keys === 4 && versioned && action === 'restore' && typeof choice === 'string' && /^[a-f0-9]{64}$/.test(choice)) return body
+    return null
+  }
+  const count = model.changes.length
   const preview = keys === 2 && action === 'preview'
   const keep = keys === 3 && action === 'keep' && versioned && ids?.length > 0
   if ((preview || keep) && Array.isArray(ids) && ids.length <= count &&
@@ -67,7 +75,7 @@ async function readAction(req, count) {
   return null
 }
 
-export async function serve({ model, preview, keep, undo, idleMs = 30 * 60_000, onClose }) {
+export async function serve({ model, preview, keep, versions, restore, undo, idleMs = 30 * 60_000, onClose }) {
   const token = randomBytes(32).toString('hex')
   const bearer = Buffer.from('Bearer ' + token)
   let host, closing, timer
@@ -112,14 +120,15 @@ export async function serve({ model, preview, keep, undo, idleMs = 30 * 60_000, 
     }
     let body
     try {
-      body = await readAction(req, model.changes.length)
+      body = await readAction(req, model)
     } catch (error) {
       if (error instanceof RangeError) return fail(res, 413, 'Request too large.')
     }
     if (closing || res.destroyed) return
     if (!body) return fail(res, 400, 'Invalid request.')
-    const writing = body.action === 'keep' || body.action === 'undo'
-    if (writing && (!keep || !undo)) return fail(res, 400, 'This review is read-only.')
+    const writing = ['keep', 'restore', 'undo'].includes(body.action)
+    if (body.action === 'versions' && !versions) return fail(res, 400, 'Use the sample versions.')
+    if (writing && (!(keep || restore) || !undo)) return fail(res, 400, 'This review is read-only.')
 
     // The browser and scratch files belong to one preview at a time. Keep
     // the queue usable after an error and pause idle shutdown during work.
@@ -128,15 +137,17 @@ export async function serve({ model, preview, keep, undo, idleMs = 30 * 60_000, 
     const job = queue.then(() => {
       if (closing || res.destroyed) return
       if (body.action === 'model') return model
+      if (body.action === 'versions') return versions(body.target)
       if (body.action === 'preview') return preview(body.ids)
       if (body.version !== model.version) throw new WorkspaceError('This review changed in another tab. Refresh the page.')
+      if (body.action === 'restore') return restore(body.target, body.choice)
       return body.action === 'keep' ? keep(body.ids) : undo()
     })
     queue = job.then(() => {}, () => {})
     try {
       send(res, await job)
     } catch (error) {
-      if (writing && error instanceof WorkspaceError) fail(res, 409, error.message)
+      if (error instanceof WorkspaceError) fail(res, 409, error.message)
       else fail(res, 500, writing ? 'Could not verify these files. Check your project and restart Frogit.' :
         'Could not render the selection. Try a different combination.')
     } finally {

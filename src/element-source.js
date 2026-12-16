@@ -8,7 +8,14 @@ const classes = node => (attr(node, 'class') ?? '').split(/[\t\n\f\r ]+/)
 
 // Source locations let us keep all markup outside the two edited ranges byte for byte.
 function documentParts(text) {
-  const doc = parse(text, { sourceCodeLocationInfo: true, scriptingEnabled: false })
+  const malformed = []
+  const doc = parse(text, {
+    sourceCodeLocationInfo: true,
+    scriptingEnabled: false,
+    onParseError(error) {
+      if (error.code.includes('attribute')) malformed.push(error.startOffset)
+    },
+  })
   const nodes = [], sheets = []
   const stack = [doc]
   while (stack.length) {
@@ -24,7 +31,11 @@ function documentParts(text) {
     sheets.push({ start, css: text.slice(start, loc.endTag.startOffset),
       context: [attr(node, 'id'), attr(node, 'media')] })
   }
-  return { nodes, sheets }
+  function validTag(node) {
+    const tag = node.sourceCodeLocation?.startTag
+    return tag && !malformed.some(offset => tag.startOffset <= offset && offset < tag.endOffset)
+  }
+  return { nodes, sheets, validTag }
 }
 
 function unique(nodes, matches) {
@@ -62,25 +73,25 @@ function pair(now, old, key) {
 function markupEdits(now, old, [node, prior]) {
   const loc = node.sourceCodeLocation
   const prev = prior.sourceCodeLocation
-  if (!prev?.startTag) return []
   const edits = []
   if (attr(node, 'style') !== attr(prior, 'style')) {
     const style = loc.attrs?.style
     const previous = prev.attrs?.style
-    const raw = previous ? old.slice(previous.startOffset, previous.endOffset) : ''
-    if (style) {
-      const gap = !previous && /\s/.test(now[style.startOffset - 1]) ? 1 : 0
-      edits.push({ start: style.startOffset - gap, end: style.endOffset, after: raw })
-    } else if (previous) {
-      const tag = now.slice(loc.startTag.startOffset, loc.startTag.endOffset)
-      const start = loc.startTag.endOffset - tag.match(/\s*\/?>$/)[0].length
-      edits.push({ start, end: start, after: ' ' + raw })
-    }
+    // In unquoted HTML a trailing slash can be part of the last attribute.
+    // Use the parser's boundary instead of searching backwards from '>'.
+    const end = style?.endOffset ?? Object.values(loc.attrs ?? {}).reduce(
+      (pos, item) => Math.max(pos, item.endOffset), loc.startOffset + 1 + node.tagName.length)
+    let start = style?.startOffset ?? end
+    if (!previous && now[start - 1] === ' ') start--
+    let after = previous ? old.slice(previous.startOffset, previous.endOffset) : ''
+    if (after && !style) after = ' ' + after
+    if (after && now[end] === '/' && !/["']$/.test(after)) after += ' '
+    edits.push({ start, end, after })
   }
   const simple = item => item.childNodes.every(n => n.nodeName === '#text')
-  if (simple(node) && simple(prior) && loc.endTag && prev.endTag) {
-    const start = loc.startTag.endOffset, end = loc.endTag.startOffset
-    const after = old.slice(prev.startTag.endOffset, prev.endTag.startOffset)
+  if (simple(node) && simple(prior) && node.childNodes[0]?.value !== prior.childNodes[0]?.value) {
+    const start = loc.startTag.endOffset, end = loc.endTag?.startOffset ?? loc.endOffset
+    const after = old.slice(prev.startTag.endOffset, prev.endTag?.startOffset ?? prev.endOffset)
     if (!after.includes('<') && !now.slice(start, end).includes('<')) edits.push({ start, end, after })
   }
   return edits
@@ -175,7 +186,7 @@ export function restoreElement({ current, previous, page, selectors, key }) {
     if (file === page) {
       const a = documentParts(now), b = documentParts(old)
       const matched = pair(a.nodes, b.nodes, key)
-      if (matched) edits = markupEdits(now, old, matched)
+      if (matched && a.validTag(matched[0]) && b.validTag(matched[1])) edits = markupEdits(now, old, matched)
       sheets = a.sheets
       earlier = b.sheets
     } else if (/\.css$/i.test(file)) {

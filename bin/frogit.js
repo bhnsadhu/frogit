@@ -1,30 +1,27 @@
 #!/usr/bin/env node
 import { execFile } from 'node:child_process'
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
 import pkg from '../package.json' with { type: 'json' }
 import { example } from '../src/demo.js'
 import { project } from '../src/project.js'
 import { serve } from '../src/server.js'
 
-const help = `Frogit lets you pick edits on a page and save just those changes.
+const help = `Frogit shows past versions of an element on your current page.
 
   frogit [directory] [options]
   frogit demo [--no-open]
 
-Ask your agent to edit tracked HTML or CSS and pause before staging or
-committing. Run Frogit from the repository root or pass its path.
+Click an element, compare its looks, then choose Use this version.
+Frogit restores matching styles and simple text, leaving other edits
+in place. Undo works in the running session. Backups stay in your
+local Git directory. The Learnathon demo changes only the preview.
 
-Click edits to preview them. Keep selected backs up every reviewed file
-in your local Git directory, then writes only your checked picks to disk.
-Click Undo in the same session to bring back all the other edits.
+Use tracked static HTML and CSS. For edits in progress, pause other
+writers before saving. Staged files stay read-only.
 
-Keep selected requires a comparison with HEAD and no staged changes in
-the reviewed files. You can also download a Git patch without saving.
-
-The demo simulates Keep selected and Undo in a 1080 × 680 preview.
-Use ./demo for a project folder named demo.
-
+  --history <count>   Search 1–100 first-parent commits (default 20)
+  --review            Pick which uncommitted edits to keep instead
   --base <revision>   Compare with this Git revision (default HEAD)
   --page <file>       HTML file relative to the root (default index.html)
   --width <pixels>    Viewport width (default 1200)
@@ -33,7 +30,7 @@ Use ./demo for a project folder named demo.
   -h, --help          Show this help
   -v, --version       Print the installed version
 
-  frogit --base HEAD~1 --page public/index.html
+  frogit --review --base HEAD~1 --page public/index.html
   frogit ./shop --width 390 --height 844 --no-open`
 
 function openTab(url) {
@@ -61,6 +58,8 @@ async function main() {
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
       'no-open': { type: 'boolean' },
+      review: { type: 'boolean' },
+      history: { type: 'string' },
       base: { type: 'string' },
       page: { type: 'string' },
       width: { type: 'string' },
@@ -83,9 +82,15 @@ async function main() {
   if (!demo && !(await stat(directory).catch(() => null))?.isDirectory()) {
     throw new Error('Choose an accessible repository directory. Run frogit --help for usage.')
   }
-  const source = demo ? await example() : await project(directory, { base: values.base, page: values.page })
+  const history = values.history ?? '20'
+  if (!/^\d+$/.test(history) || +history < 1 || +history > 100) throw new Error('Choose a history size from 1 to 100.')
+  const reviewing = values.review || values.base !== undefined
+  const practice = demo && !reviewing
+  const source = practice ? JSON.parse(await readFile(new URL('../examples/learnathon/versions.json', import.meta.url))) :
+    demo ? await example() : await project(directory, { base: values.base, page: values.page, history: reviewing ? 0 : +history })
   const { launch } = await import('../src/render.js')
   const { review } = await import('../src/review.js')
+  const { historyReview } = await import('../src/history.js')
   let browser, session, closing, stopped = false
   function closeBrowser() {
     if (browser) return closing ??= browser.close()
@@ -99,10 +104,12 @@ async function main() {
   process.on('SIGTERM', stop)
 
   try {
-    console.error('Rendering ' + source.page + ' at ' + width + ' × ' + height + '…')
-    browser = await launch()
+    if (!practice) {
+      console.error('Rendering ' + source.page + ' at ' + width + ' × ' + height + '…')
+      browser = await launch()
+    }
     if (stopped) return
-    const result = await review(browser, source, {
+    const result = practice ? { model: source } : await (reviewing ? review : historyReview)(browser, source, {
       width: +width, height: +height,
       progress(done, total) {
         if (process.stderr.isTTY) {

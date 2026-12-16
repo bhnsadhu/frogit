@@ -27,7 +27,7 @@ export function renderer(browser, source, { width, height }) {
   const blocked = new Set()
   const folder = posix.dirname(source.page)
   const prefix = folder === '.' ? '' : folder + '/'
-  async function draw(contents) {
+  async function draw(contents, inspect) {
     const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1,
       javaScriptEnabled: false, serviceWorkers: 'block', reducedMotion: 'reduce', colorScheme: 'light' })
     try {
@@ -53,6 +53,10 @@ export function renderer(browser, source, { width, height }) {
         } catch { await route.abort().catch(() => {}) }
       })
       await tab.goto(target, { waitUntil: 'load', timeout: 12000 })
+      if (inspect) {
+        await tab.evaluate(() => document.fonts.ready)
+        await inspect(tab)
+      }
       const image = await tab.screenshot({ timeout: 10000, animations: 'disabled' })
       return image
     } finally { await ctx.close() }

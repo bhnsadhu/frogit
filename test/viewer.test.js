@@ -9,7 +9,7 @@ import { example } from '../src/demo.js'
 import { launch } from '../src/render.js'
 
 async function startDemo(t) {
-  const child = spawn(process.execPath, ['bin/frogit.js', 'demo', '--no-open'], {
+  const child = spawn(process.execPath, ['bin/frogit.js', 'demo', '--review', '--no-open'], {
     cwd: new URL('../', import.meta.url),
     stdio: ['ignore', 'pipe', 'pipe'],
   })

@@ -13,7 +13,7 @@
       ]
     },
     {
-      "source": "/(learnathon.json|inter.woff2|learnathon.png)",
+      "source": "/(versions.json|inter.woff2|learnathon.png)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800" }
       ]

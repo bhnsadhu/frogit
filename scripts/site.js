@@ -7,7 +7,7 @@ const source = new URL('../public/', import.meta.url)
 const site = new URL('../site/', import.meta.url)
 const target = process.argv[2] ? pathToFileURL(resolve(process.argv[2]) + sep) : new URL('../dist/', import.meta.url)
 await mkdir(new URL('art/', target), { recursive: true })
-for (const file of ['app.js', 'selection.js', 'style.css', 'inter.woff2', 'OFL.txt', 'logo.svg', 'robots.txt']) {
+for (const file of ['app.js', 'versions.js', 'selection.js', 'style.css', 'inter.woff2', 'OFL.txt', 'logo.svg', 'robots.txt']) {
   await copyFile(new URL(file, source), new URL(file, target))
 }
 for (const file of ['pond.js', 'site.css', 'art/frog.png', 'art/paw.png', 'art/eye.png', 'learnathon.png']) {
@@ -38,10 +38,10 @@ await writeFile(new URL('index.html', target), markup.replace(/<!--(\w+)-->/g, (
 }))
 
 // Most of the event page stays the same in every preview. Send the original once
-// and keep only pixels that changed in each of the seven opaque captures.
-const sample = JSON.parse(await readFile(new URL('../examples/learnathon/preview.json', import.meta.url), 'utf8'))
+// and keep only pixels that changed in each of the different versions.
+const sample = JSON.parse(await readFile(new URL('../examples/learnathon/versions.json', import.meta.url), 'utf8'))
 const decode = url => PNG.sync.read(Buffer.from(url.split(',')[1], 'base64'))
-const base = decode(sample.model.before)
+const base = decode(sample.after)
 function difference(url) {
   const png = decode(url)
   if (png.width !== base.width || png.height !== base.height) throw new Error('Mismatched preview size')
@@ -51,9 +51,8 @@ function difference(url) {
   }
   return 'data:image/png;base64,' + PNG.sync.write(png).toString('base64')
 }
-sample.model.after = difference(sample.model.after)
-for (const preview of Object.values(sample.previews)) {
-  if (preview.image) preview.image = difference(preview.image)
+for (const target of sample.targets) {
+  for (const item of target.versions) if (item.image) item.image = difference(item.image)
 }
 sample.layers = true
-await writeFile(new URL('learnathon.json', target), JSON.stringify(sample))
+await writeFile(new URL('versions.json', target), JSON.stringify(sample))

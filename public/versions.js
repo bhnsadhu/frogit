@@ -1,0 +1,229 @@
+// The preview is a screenshot. The controls above it use the element bounds
+// measured by Chromium, so clicking a link in a project never navigates away.
+export async function showHistory({ model, api, landing, el, modal, catchEdit }) {
+  const $ = selector => document.querySelector(selector)
+  const sample = model.revision === 'sample'
+  const { width, height, targets } = model
+  const workspace = $('.workspace')
+  const screen = $('#screen')
+  const overlay = $('#targets')
+  const title = $('.file span')
+  const aside = workspace.querySelector('aside')
+  const state = el('span', 'comparison', 'Current page')
+  const picker = el('select', 'element-menu')
+  picker.setAttribute('aria-label', 'Choose an element')
+  const count = el('span', 'version-count')
+  const header = el('div', 'element-head')
+  header.append(picker, count)
+  const list = el('div', 'version-list')
+  list.id = 'versions'
+  list.setAttribute('role', 'group')
+  list.setAttribute('aria-label', 'Element versions')
+  const actions = el('div', 'actions')
+  const status = el('p')
+  status.id = 'status'
+  status.setAttribute('role', 'status')
+  const restore = el('button', 'primary', 'Use this version')
+  restore.id = 'restore'
+  const undo = el('button', 'primary', 'Undo')
+  undo.id = 'undo'
+  const backup = el('button', 'minor', 'Show backup location')
+  backup.id = 'backup'
+  actions.append(status, restore, undo, backup)
+  aside.replaceChildren(header, list, actions)
+  $('.tabs').replaceWith(state)
+  workspace.classList.add('history')
+  workspace.setAttribute('aria-label', 'Element history')
+  workspace.classList.toggle('practice', sample)
+  overlay.removeAttribute('aria-hidden')
+  overlay.onclick = overlay.onpointermove = overlay.onpointerleave = null
+  title.textContent = sample ? 'UIUC Learnathon' : model.page
+  screen.width = width
+  screen.height = height
+  screen.src = model.after
+  screen.alt = title.textContent + ' current page'
+  await screen.decode()
+  $('#project').textContent = sample ? 'UIUC Learnathon · Sample designs' : model.name + ' · ' + model.revision.slice(0, 7)
+  $('#detail').textContent = sample ? 'Demo only · Your files stay untouched' :
+    model.commits + (model.commits === 1 ? ' commit searched' : ' commits searched') +
+    (model.blocked ? ' · ' + model.blocked + ' unavailable resources' : '')
+  if (!landing) {
+    $('h1').textContent = 'Pick an element. See its past.'
+    $('#lead').textContent = sample ? 'Try the button, ticket or headline. This example only changes the preview.' :
+      'Click part of the page to see earlier versions. Preview a look before saving it to your files.'
+    $('#story').hidden = true
+  }
+
+  // SVG text has a taller line box than the ink in the sample title.
+  if (sample) {
+    const headline = targets[1].box
+    headline.y += 42
+    headline.h -= 68
+  }
+  const hits = []
+  let active = -1, versions = [], choice = 0, generation = 0, writing = false
+  const option = el('option', '', 'Choose an element')
+  option.value = '-1'
+  option.disabled = true
+  picker.append(option)
+  function position(node, box) {
+    node.style.left = box.x / width * 100 + '%'
+    node.style.top = box.y / height * 100 + '%'
+    node.style.width = box.w / width * 100 + '%'
+    node.style.height = box.h / height * 100 + '%'
+  }
+  for (const [i, target] of targets.entries()) {
+    const label = target.tag ? target.tag + ' · ' + target.name : target.name
+    const item = el('option', '', label)
+    item.value = i
+    picker.append(item)
+    const hit = el('button', 'history-target box')
+    hit.dataset.id = i
+    hit.setAttribute('aria-label', 'See versions of ' + label)
+    hit.title = label
+    if (sample) hit.append(el('span', 'number', i + 1))
+    position(hit, target.box)
+    hit.onclick = event => {
+      if (writing || model.kept) return
+      catchEdit(i, event.detail ? { x: event.clientX, y: event.clientY } : undefined)
+      open(i)
+    }
+    hits.push(hit)
+    overlay.append(hit)
+  }
+  picker.onchange = () => open(Number(picker.value))
+
+  // Crop the actual rendered alternative, including a little room for shadows.
+  async function thumbnail(canvas, src, box) {
+    const img = new Image()
+    img.src = src
+    await img.decode()
+    const pad = Math.max(8, Math.min(box.w * .06, box.h * .28))
+    const x = Math.max(0, box.x - pad), y = Math.max(0, box.y - pad)
+    const w = Math.min(width, box.x + box.w + pad) - x
+    const h = Math.min(height, box.y + box.h + pad) - y
+    if (w < 1 || h < 1) return
+    canvas.width = 360
+    canvas.height = 156
+    const scale = Math.min(canvas.width / w, canvas.height / h)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(img, x, y, w, h, (canvas.width - w * scale) / 2, (canvas.height - h * scale) / 2, w * scale, h * scale)
+  }
+  function lock() {
+    const kept = Boolean(model.kept)
+    restore.hidden = kept
+    restore.disabled = writing || !choice
+    undo.hidden = !kept
+    undo.disabled = writing
+    backup.hidden = !model.kept?.backup
+    picker.disabled = writing || kept || !targets.length
+    overlay.hidden = kept
+    for (const item of [...list.children, ...hits]) item.disabled = writing || kept
+  }
+  function choose(i) {
+    choice = i
+    const item = versions[i]
+    screen.src = item?.image || model.after
+    state.textContent = model.kept ? sample ? 'Applied in demo' : 'Saved to files' : choice ? 'Preview' : 'Current page'
+    screen.alt = title.textContent + ' · ' + state.textContent + (item ? ' · ' + item.title : '')
+    for (const [n, button] of [...list.children].entries()) button.setAttribute('aria-pressed', n === i)
+    if (active >= 0) position(hits[active], item?.box ?? targets[active].box)
+    status.className = ''
+    if (model.kept) {
+      status.className = 'ok'
+      status.textContent = sample ? 'Applied in the demo. Undo to try another.' : 'Saved. Undo restores your previous files.'
+    } else if (!item) status.textContent = targets.length ? 'Click an element to see its versions.' : 'No elements found in this view. Try a different page or viewport.'
+    else if (versions.length === 1) status.textContent = 'No earlier look matched this element. Try another element or a longer history.'
+    else if (!choice) status.textContent = 'Choose a past version to preview it here.'
+    else status.textContent = sample ? 'Only this element changes in the demo.' : 'Updates matching styles and text. A backup is saved first.'
+    lock()
+  }
+  function failed(error) {
+    lock()
+    status.className = 'error'
+    status.textContent = error instanceof TypeError ? 'Connection lost. Check your files and reopen Frogit.' : error.message
+  }
+  async function open(i) {
+    if (writing || !targets[i] || (model.kept && !sample && i !== model.kept.target)) return
+    const request = ++generation
+    if (sample) model.kept = null
+    if (active >= 0) position(hits[active], targets[active].box)
+    active = i
+    picker.value = i
+    for (const [n, hit] of hits.entries()) hit.setAttribute('aria-pressed', n === i)
+    versions = []
+    count.textContent = ''
+    list.replaceChildren()
+    choose(0)
+    status.textContent = 'Looking through Git history…'
+    try {
+      const target = targets[i]
+      const response = sample ? target : await api({ action: 'versions', target: i })
+      if (generation !== request) return
+      versions = response.versions
+      count.textContent = versions.length + (versions.length === 1 ? ' version' : ' versions')
+      for (const [n, item] of versions.entries()) {
+        const button = el('button', 'version')
+        button.dataset.choice = n
+        const canvas = el('canvas', 'version-image')
+        canvas.setAttribute('aria-hidden', 'true')
+        const info = el('span', 'version-info')
+        const label = n ? item.title : sample ? item.title : 'Working copy'
+        const subtitle = !n ? 'Current' : sample ? 'Version ' + (versions.length - n) :
+          item.revision.slice(0, 7) + ' · ' + item.date.slice(0, 10)
+        info.append(el('span', 'label', label), el('span', 'source', subtitle))
+        button.append(canvas, info, el('span', 'version-dot'))
+        button.title = label + ' · ' + subtitle
+        button.onclick = () => choose(n)
+        list.append(button)
+        thumbnail(canvas, item.image || model.after, item.box ?? target.box).catch(() => canvas.hidden = true)
+      }
+      choose(model.kept ? Math.max(0, versions.findIndex(item => item.id === model.kept.choice)) : 0)
+    } catch (error) {
+      if (generation === request) failed(error)
+    }
+  }
+  async function save(revert) {
+    if (writing || Boolean(model.kept) !== revert || (!revert && !choice)) return
+    writing = true
+    lock()
+    status.textContent = revert ? 'Restoring…' : 'Saving…'
+    try {
+      if (sample) model.kept = revert ? null : { target: active }
+      else {
+        const body = revert ? { action: 'undo' } : { action: 'restore', target: active, choice: versions[choice].id }
+        const saved = await api({ ...body, version: model.version })
+        Object.assign(model, saved)
+      }
+      writing = false
+      choose(revert ? 0 : choice)
+      if (revert) status.textContent = 'Restored the previous version.'
+      const focus = revert ? list.firstElementChild : undo
+      focus?.focus({ preventScroll: true })
+    } catch (error) {
+      writing = false
+      failed(error)
+    }
+  }
+  restore.onclick = () => save(false)
+  undo.onclick = () => save(true)
+  backup.onclick = () => modal('Your backup',
+    el('p', '', 'The files from before your save are here. These copies stay on this computer when the session ends.'),
+    el('pre', '', model.kept.backup))
+  if (!sample && !model.kept) {
+    for (const [i, target] of targets.entries()) {
+      const pick = el('button', 'element-item', target.name)
+      pick.append(el('span', 'source', target.tag))
+      pick.onclick = () => open(i)
+      list.append(pick)
+    }
+    choose(0)
+    for (const button of list.children) button.removeAttribute('aria-pressed')
+  } else await open(model.kept?.target ?? 2)
+  $('#loading').hidden = true
+  workspace.hidden = false
+  if (landing) {
+    document.addEventListener('frog:select', event => open(event.detail))
+    document.dispatchEvent(new Event('frog:ready'))
+  }
+}
