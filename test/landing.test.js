@@ -41,7 +41,7 @@ async function serve(t, directory) {
   return 'http://127.0.0.1:' + server.address().port
 }
 
-test('the mobile landing page selects Learnathon edits and downloads an applicable patch', async t => {
+test('the mobile demo can keep and undo Learnathon picks and export an applicable patch', async t => {
   const folder = await mkdtemp(join(tmpdir(), 'frogit-landing-'))
   t.after(() => rm(folder, { recursive: true, force: true }))
   const directory = join(folder, 'site')
@@ -82,7 +82,15 @@ test('the mobile landing page selects Learnathon edits and downloads an applicab
       assert.equal(await readFile(patch, 'utf8'), previews[id].patch)
       await run('git', ['apply', '--check', '--directory=examples/learnathon', patch], { cwd: root })
     }
-    await page.locator('#reset').click()
+    const image = async () => page.locator('#screen').getAttribute('src')
+    const pick = await image()
+    await page.getByRole('button', { name: 'Keep selected', exact: true }).click()
+    assert.ok(await image() === pick)
+    assert.equal(await page.locator('.patchhead h2').textContent(), 'Kept in demo')
+    assert.ok(await page.locator('#backup').isHidden())
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    assert.ok(await image() !== pick)
+    assert.equal(await page.locator('[data-view="after"]').getAttribute('aria-pressed'), 'true')
     assert.equal(await selected.count(), 0)
     assert.ok(await download.isDisabled())
   }
