@@ -1,3 +1,4 @@
+import { WorkspaceError } from './workspace.js'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -55,14 +56,18 @@ async function readAction(req, count) {
   const { action, ids } = body
   const keys = Object.keys(body).length
   if (keys === 1 && action === 'model') return body
-  if (keys === 2 && action === 'preview' && Array.isArray(ids) && ids.length <= count &&
+  const versioned = Number.isSafeInteger(body.version) && body.version >= 0
+  if (keys === 2 && action === 'undo' && versioned) return body
+  const preview = keys === 2 && action === 'preview'
+  const keep = keys === 3 && action === 'keep' && versioned && ids?.length > 0
+  if ((preview || keep) && Array.isArray(ids) && ids.length <= count &&
       ids.every(id => Number.isInteger(id) && id >= 0 && id < count) && new Set(ids).size === ids.length) {
     return body
   }
   return null
 }
 
-export async function serve({ model, preview, idleMs = 30 * 60_000, onClose }) {
+export async function serve({ model, preview, keep, undo, idleMs = 30 * 60_000, onClose }) {
   const token = randomBytes(32).toString('hex')
   const bearer = Buffer.from('Bearer ' + token)
   let host, closing, timer
@@ -113,21 +118,27 @@ export async function serve({ model, preview, idleMs = 30 * 60_000, onClose }) {
     }
     if (closing || res.destroyed) return
     if (!body) return fail(res, 400, 'Invalid request.')
-    if (body.action === 'model') {
-      resetIdle()
-      return send(res, model)
-    }
+    const writing = body.action === 'keep' || body.action === 'undo'
+    if (writing && (!keep || !undo)) return fail(res, 400, 'This review is read-only.')
 
     // The browser and scratch files belong to one preview at a time. Keep
     // the queue usable after an error and pause idle shutdown during work.
     pending++
     resetIdle()
-    const job = queue.then(() => preview(body.ids))
+    const job = queue.then(() => {
+      if (closing || res.destroyed) return
+      if (body.action === 'model') return model
+      if (body.action === 'preview') return preview(body.ids)
+      if (body.version !== model.version) throw new WorkspaceError('This review changed in another tab. Refresh the page.')
+      return body.action === 'keep' ? keep(body.ids) : undo()
+    })
     queue = job.then(() => {}, () => {})
     try {
       send(res, await job)
-    } catch {
-      fail(res, 500, 'Could not render the selection. Try a different combination.')
+    } catch (error) {
+      if (writing && error instanceof WorkspaceError) fail(res, 409, error.message)
+      else fail(res, 500, writing ? 'Could not verify these files. Check your project and restart Frogit.' :
+        'Could not render the selection. Try a different combination.')
     } finally {
       pending--
       resetIdle()

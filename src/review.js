@@ -49,16 +49,39 @@ export async function review(browser, source, options = {}) {
   const model = { name: source.name, revision: source.revision, page: source.page,
     width, height, before: image(original), after: image(proposed), changes,
     blocked: blocked.size, skipped: source.skipped }
-  async function preview(ids) {
+  async function checked(ids) {
     if (!ids.length || ids.some(id => !all.includes(id)) || new Set(ids).size !== ids.length) {
       throw new Error('Choose one or more unique edits.')
     }
     const files = contents(ids)
     const patch = patchFor(source.edits, files)
     await verify(source.edits, files, patch)
+    return { files, patch }
+  }
+  async function preview(ids) {
+    const { files, patch } = await checked(ids)
     const selected = ids.length === all.length ? proposed :
       ids.length === all.length - 1 ? without[all.find(id => !ids.includes(id))] : await draw(files)
     return { image: image(selected), patch, ...compare(original, proposed, selected, repeat) }
   }
-  return { model, preview }
+  if (!source.writer) return { model, preview }
+  if (source.writer.reason) {
+    model.readOnly = source.writer.reason
+    return { model, preview }
+  }
+  // Only edit IDs cross the API. Recompose from the original snapshot and
+  // verify again at save time, regardless of the last preview in any tab.
+  model.version = 0
+  async function keep(ids) {
+    const { files } = await checked(ids)
+    const backup = await source.writer.keep(files)
+    model.kept = { ids, backup }
+    return { kept: model.kept, version: ++model.version }
+  }
+  async function undo() {
+    await source.writer.undo(model.kept?.backup)
+    model.kept = null
+    return { kept: null, version: ++model.version }
+  }
+  return { model, preview, keep, undo }
 }

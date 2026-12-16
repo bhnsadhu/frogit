@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { capture, workspace } from './workspace.js'
 import { createTwoFilesPatch } from 'diff'
 
 const run = promisify(execFile)
@@ -44,6 +45,7 @@ export async function project(directory, { page = 'index.html', base = 'HEAD' } 
   const changes = (await git(root, 'diff', '--name-only', '--no-ext-diff', '--no-textconv',
     '--no-renames', '--diff-filter=M', '-z', revision, '--')).toString().split('\0').filter(Boolean)
   const edits = new Map()
+  const originals = new Map()
   let skipped = 0
   for (const file of changes) {
     if (!files.has(file) || !/\.(css|html?)$/i.test(file)) { skipped++; continue }
@@ -56,13 +58,18 @@ export async function project(directory, { page = 'index.html', base = 'HEAD' } 
     const old = files.get(file)
     if (old.size > limit) throw new Error('Keep source files below 1 MiB.')
     const a = await git(root, 'cat-file', 'blob', old.oid)
+    const info = await lstat(at)
+    if (!info.isFile()) throw new Error('Only regular source files are supported.')
     const b = await readFile(at)
     if (!a.equals(Buffer.from(a.toString())) || !b.equals(Buffer.from(b.toString())) || a.includes(0) || b.includes(0)) {
       throw new Error(file + ' must be UTF-8 text.')
     }
     const before = a.toString()
     const after = before.includes('\r\n') ? b.toString() : b.toString().replaceAll('\r\n', '\n')
-    if (after !== before) edits.set(file, { before, after })
+    if (after !== before) {
+      edits.set(file, { before, after })
+      originals.set(file, capture(b, info))
+    }
   }
   if (!edits.size) throw new Error('No changes in tracked CSS or HTML. Edit a committed file, or compare with --base HEAD~1.')
   const cache = new Map()
@@ -72,7 +79,8 @@ export async function project(directory, { page = 'index.html', base = 'HEAD' } 
     if (!cache.has(file)) cache.set(file, git(root, 'cat-file', 'blob', entry.oid))
     return cache.get(file)
   }
-  return { name: basename(root), revision, page, edits, skipped, asset }
+  const writer = await workspace(root, revision, originals, git)
+  return { name: basename(root), revision, page, edits, skipped, asset, writer }
 }
 
 export function patchFor(edits, contents) {

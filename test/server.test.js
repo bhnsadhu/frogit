@@ -151,3 +151,39 @@ test('the idle timeout waits for a busy preview, then closes the listener', { ti
   await close()
   await assert.rejects(send())
 })
+
+test('only the current private viewer can keep or undo, including when requests race', async t => {
+  const state = { ...model, version: 0 }
+  const calls = []
+  const { send } = await viewer(t, {
+    model: state,
+    keep: async ids => {
+      calls.push(ids)
+      await delay(15)
+      return { version: ++state.version }
+    },
+    undo: () => {
+      calls.push('undo')
+      return { version: ++state.version }
+    },
+  })
+  const keep = { action: 'keep', ids: [0], version: 0 }
+  const undo = { action: 'undo', version: 1 }
+  for (const body of [keep, undo]) {
+    assert.equal((await send({ headers: { origin: 'null' }, body })).status, 403)
+    assert.equal((await send({ headers: { authorization: '' }, body })).status, 403)
+    assert.equal((await send({ body: { ...body, path: 'style.css' } })).status, 400)
+  }
+  for (const ids of [[], [3], [-1], [1, 1], ['0'], null]) {
+    assert.equal((await send({ body: { ...keep, ids } })).status, 400)
+  }
+  assert.deepEqual(calls, [])
+  const requests = await Promise.all([send({ body: keep }), send({ body: keep })])
+  assert.deepEqual(requests.map(r => r.status).sort(), [200, 409])
+  assert.equal((await send({ body: undo })).status, 200)
+  assert.equal((await send({ body: undo })).status, 409)
+  assert.deepEqual(calls, [[0], 'undo'])
+  const sample = await viewer(t)
+  assert.equal((await sample.send({ body: keep })).status, 400)
+  assert.equal((await sample.send({ body: undo })).status, 400)
+})
