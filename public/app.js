@@ -7,7 +7,7 @@ const landing = document.body.hasAttribute('data-landing')
 const local = !landing && /^[a-f0-9]{64}$/.test(token)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const picks = new Set()
-let model, sample, result, demo, frame, pending = 0, view = 'after'
+let model, sample, result, demo, frame, busy = false, pending = 0, view = 'after'
 const canvas = $('#canvas')
 const overlay = $('#targets')
 const screen = $('#screen')
@@ -202,6 +202,7 @@ overlay.onpointermove = event => {
 }
 overlay.onpointerleave = () => highlight([])
 overlay.onclick = event => {
+  if (busy || model.kept) return
   const ids = hit(event)
   const point = { x: event.clientX, y: event.clientY }
   if (ids.length === 1) return toggle(ids[0], point)
@@ -227,13 +228,18 @@ function display(mode) {
   }
   screen.src = view === 'pick' ? result.image ?? model.after : model[view]
   screen.alt = model.page + ' · ' + $('[aria-pressed="true"][data-view]').textContent
-  overlay.hidden = view === 'before' || (!demo && view === 'pick')
-  if (!demo) $('#lead').textContent = view === 'pick' ? 'Previewing your patch. Switch to All edits to pick more changes on the page.' : 'Frogit turns your picks into a Git patch. Your files stay untouched.'
+  overlay.hidden = Boolean(model.kept) || view === 'before' || (!demo && view === 'pick')
+  if (!demo) {
+    $('#lead').textContent = model.readOnly || (model.kept ?
+      'Your picks are in your project. Undo brings back the edits you set aside.' :
+      'Select edits to preview them. Keep selected saves your picks and backs up the rest.')
+  }
   overlay.classList.toggle('selected-view', view === 'pick')
 }
 for (const tab of $$('[data-view]')) tab.onclick = () => display(tab.dataset.view)
 
 function toggle(id, point) {
+  if (busy || model.kept) return
   if (picks.has(id)) picks.delete(id)
   else {
     picks.add(id)
@@ -248,6 +254,87 @@ $('#reset').onclick = () => {
   update()
 }
 
+const edits = n => n + (n === 1 ? ' edit' : ' edits')
+
+function controls() {
+  const saved = Boolean(model.kept)
+  const locked = busy || saved
+  $('.workspace').classList.toggle('saved', saved)
+  $('.patchhead h2').textContent = saved ? demo ? 'Kept in demo' : 'Saved to files' : 'Your edits'
+  $('#reset').hidden = saved
+  $('#reset').disabled = busy
+  for (const row of $$('#rows .row')) row.disabled = locked
+  $('#keep').hidden = saved || Boolean(model.readOnly)
+  $('#keep').disabled = locked || !result || Boolean(model.readOnly)
+  $('#keep').textContent = busy && !saved ? 'Saving…' : 'Keep selected'
+  $('#undo').hidden = !saved
+  $('#undo').disabled = !saved || busy
+  $('#undo').textContent = busy && saved ? 'Restoring…' : 'Undo'
+  $('#backup').hidden = !model.kept?.backup
+  $('#view').disabled = $('#download').disabled = busy || !result
+  $('[data-view="pick"]').textContent = saved ? 'Kept' : 'Your pick'
+}
+
+function showKept() {
+  controls()
+  if (result) display('pick')
+  const status = $('#status')
+  status.className = 'ok'
+  const n = model.kept.ids.length
+  if (demo) {
+    const what = n === 1 ? nameOf(model.changes[model.kept.ids[0]]) : edits(n)
+    status.textContent = 'Kept ' + what + ' in the demo. Undo brings back all edits.'
+  } else {
+    status.textContent = 'Saved ' + edits(n) + '. Undo restores all reviewed files during this session.'
+  }
+}
+
+async function save(action) {
+  const undo = action === 'undo'
+  if (busy || Boolean(model.kept) !== undo || (!undo && (!result || model.readOnly))) return
+  const ids = [...picks].sort((a, b) => a - b)
+  busy = true
+  pending++
+  controls()
+  const status = $('#status')
+  status.className = ''
+  status.textContent = undo ? 'Restoring all edits…' : 'Backing up your files…'
+  try {
+    if (demo) model.kept = undo ? null : { ids }
+    else {
+      const body = { action, version: model.version }
+      if (!undo) body.ids = ids
+      const state = await api(body)
+      model.version = state.version
+      model.kept = state.kept
+    }
+    busy = false
+    if (undo) {
+      picks.clear()
+      await update()
+      status.className = 'ok'
+      status.textContent = 'All edits restored. Pick again to try another combination.'
+      $('#rows .row')?.focus({ preventScroll: true })
+    } else {
+      showKept()
+      $('#undo').focus({ preventScroll: true })
+    }
+  } catch (error) {
+    busy = false
+    controls()
+    status.className = 'error'
+    status.textContent = error instanceof TypeError ?
+      'Connection lost. Check your files and reload before trying again.' : error.message
+  }
+}
+
+$('#keep').onclick = () => save('keep')
+$('#undo').onclick = () => save('undo')
+$('#backup').onclick = () => modal('Your backup',
+  el('p', '', 'Frogit saved a copy of each reviewed file before writing your picks. These copies stay on this computer when you close Frogit.'),
+  el('pre', '', model.kept.backup),
+  el('p', '', 'Use Undo during this session, or copy individual files back from this folder later. Check for newer work first.'))
+
 async function update() {
   const version = ++pending
   const ids = [...picks].sort((a,b) => a - b)
@@ -259,28 +346,31 @@ async function update() {
   }
   const status = $('#status')
   result = null
-  $('#download').disabled = $('#view').disabled = true
+  controls()
   status.className = ''
   display('after')
   if (!ids.length) {
     status.textContent = model.changes.some(c => c.pixels) ? 'Pick a numbered change on the page.' : 'No visible differences in this viewport. Select a source edit to inspect it.'
     return
   }
-  status.textContent = 'Checking your patch…'
+  status.textContent = 'Checking your selection…'
   try {
     const data = local ? await api({ action: 'preview', ids }) : sample.previews[ids.join(',')]
     if (version !== pending) return
     if (!data?.patch) throw new Error('No patch is available. Try another selection.')
     result = data
-    $('#download').disabled = $('#view').disabled = false
+    controls()
     if (view === 'after') display('pick')
     else display(view)
-    if (data.unexpected) status.textContent = 'This mix changes other pixels too. Review your pick before applying.'
-    else if (!data.pixels) status.textContent = 'Patch checked. No visible change in this viewport.'
-    else {
-      status.className = 'ok'
-      status.textContent = ids.length + (ids.length === 1 ? ' edit' : ' edits') + ' · Patch checked against ' + (demo ? 'sample' : model.revision.slice(0, 7))
-    }
+    if (model.kept) return showKept()
+    const rest = model.changes.length - ids.length
+    const count = new Set(model.changes.filter(c => !picks.has(c.id)).map(c => c.file)).size
+    const warning = data.unexpected ? 'Other pixels changed too. ' : !data.pixels ? 'No visible change here. ' : ''
+    status.className = warning ? '' : 'ok'
+    const action = !rest ? 'All edits selected.' : demo ?
+      'Keep ' + edits(ids.length) + ' and set aside ' + rest + ' in the demo.' :
+      'This sets aside ' + edits(rest) + ' in ' + count + (count === 1 ? ' file.' : ' files.') + ' Backup included.'
+    status.textContent = warning + (model.readOnly ? 'Patch ready to download.' : action)
   } catch (error) {
     if (version === pending) status.textContent = error instanceof TypeError ? 'Session unavailable. Start Frogit again.' : error.message
   }
@@ -293,7 +383,7 @@ $('#view').onclick = () => {
     code.append(el('span', kind, line || ' '))
   }
   const note = demo ? 'Apply this patch from the root of a clean Frogit checkout.' :
-    'Use a clean checkout of ' + model.revision.slice(0, 12) + '. Your current working files already contain these edits.'
+    'Use a clean checkout of ' + model.revision.slice(0, 12) + '. Use Keep selected in a writable review to save directly.'
   const example = landing ? 'learnathon' : 'shop'
   const command = 'git apply --check ' + (demo ? '--directory=examples/' + example + ' ' : '') + 'frogit.patch'
   modal('Your patch', code, el('p', '', note + ' Check the downloaded file first.'), el('pre', '', command), el('p', '', 'Remove --check to apply it.'))
@@ -354,7 +444,8 @@ async function init() {
   if (model.blocked) details.push(model.blocked + ' unavailable resources')
   if (model.skipped) details.push(model.skipped + ' modified files skipped')
   $('#detail').textContent = details.join('  ·  ')
-  if (demo && !landing) $('#lead').textContent = 'Try the record shop. Keep the orange button and get just its Git patch.'
+  if (demo && !landing) $('#lead').textContent = 'Pick the orange button, then try Keep selected and Undo. This demo only changes the preview.'
+  if (model.kept) for (const id of model.kept.ids) picks.add(id)
   screen.width = model.width
   screen.height = model.height
   canvas.style.maxWidth = Math.floor(850 * model.width / model.height) + 'px'
@@ -366,6 +457,7 @@ async function init() {
   if (landing) {
     document.addEventListener('frog:select', event => {
       if (!model.changes.some(c => c.id === event.detail)) return
+      model.kept = null
       picks.clear()
       picks.add(event.detail)
       update()

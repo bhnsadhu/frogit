@@ -7,14 +7,23 @@ import { example } from '../src/demo.js'
 import { project } from '../src/project.js'
 import { serve } from '../src/server.js'
 
-const help = `Frogit lets you click visual changes and export a Git patch.
+const help = `Frogit lets you pick edits on a page and save just those changes.
 
   frogit [directory] [options]
   frogit demo [--no-open]
 
-Compare tracked HTML and CSS in a Git working tree with a base commit.
-Run from the repository root or pass its path. Use ./demo for a folder
-named demo. The built-in demo uses a 1080 × 680 viewport.
+Ask your agent to edit tracked HTML or CSS and pause before staging or
+committing. Run Frogit from the repository root or pass its path.
+
+Click edits to preview them. Keep selected backs up every reviewed file
+in your local Git directory, then writes only your checked picks to disk.
+Click Undo in the same session to bring back all the other edits.
+
+Keep selected requires a comparison with HEAD and no staged changes in
+the reviewed files. You can also download a Git patch without saving.
+
+The demo simulates Keep selected and Undo in a 1080 × 680 preview.
+Use ./demo for a project folder named demo.
 
   --base <revision>   Compare with this Git revision (default HEAD)
   --page <file>       HTML file relative to the root (default index.html)

@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Frogit · Pick a visual change</title>
-  <meta name="description" content="Click a change on a rendered page and get a checked Git patch for just that edit. Run locally on tracked HTML and CSS.">
+  <meta name="description" content="Pick edits on the page and save just those changes to your HTML and CSS. Frogit backs up your files locally so you can undo the save.">
   <link rel="canonical" href="https://frogit.bhanusadhu.com/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Frogit · Click the change you want to keep.">
-  <meta property="og:description" content="Pick the button. Leave the rest of the redesign. Get a checked Git patch.">
+  <meta property="og:description" content="Your agent changed the whole page. Pick the button and save just that edit to your files.">
   <meta property="og:image" content="https://frogit.bhanusadhu.com/share.png">
   <meta property="og:image:alt" content="Frogit catches the orange Add to cart button in a record shop redesign.">
   <meta name="twitter:card" content="summary_large_image">
@@ -31,7 +31,7 @@
     <section class="intro">
       <div>
         <h1>Click the change you want to keep.</h1>
-        <p id="lead">Frogit turns your picks into a Git patch. Your files stay untouched.</p>
+        <p id="lead">Preview your picks, then click Keep selected. Undo restores your edits in this session.</p>
       </div>
       <div class="mascot" aria-hidden="true">
         <div id="frog"></div>
@@ -42,7 +42,7 @@
     </section>
     <p id="loading" role="status">Loading the comparison…</p>
     <noscript>Enable JavaScript to use the picker.</noscript>
-    <section class="workspace" hidden aria-label="Visual patch picker">
+    <section class="workspace" hidden aria-label="Visual edit picker">
       <div class="preview">
         <div class="toolbar">
           <div class="file"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 10H22M6 7H7M10 7H11"/></svg><span id="file"></span></div>
@@ -58,14 +58,17 @@
         </div>
       </div>
       <aside>
-        <div class="patchhead"><h2>Your patch</h2><button id="reset">Select all</button></div>
+        <div class="patchhead"><h2>Your edits</h2><button id="reset">Select all</button></div>
         <div id="rows" role="group" aria-label="Pick edits"></div>
         <div class="actions">
           <p id="status" role="status"></p>
-          <button id="download" class="primary" disabled>
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3V15M7 10L12 15L17 10M4 15V18Q4 21 7 21H17Q20 21 20 18V15"/></svg>Download patch
-          </button>
-          <button id="view" disabled>View patch</button>
+          <button id="keep" class="primary" disabled aria-describedby="status">Keep selected</button>
+          <button id="undo" class="primary" disabled hidden>Undo</button>
+          <button id="backup" class="minor" hidden>Show backup location</button>
+          <div class="exports">
+            <button id="view" disabled>View patch</button>
+            <button id="download" class="minor" disabled>Download patch</button>
+          </div>
         </div>
       </aside>
     </section>
@@ -75,7 +78,7 @@
       <div>
         <p>I was reading a Reddit thread about a developer who asked for <a href="https://www.reddit.com/comments/1yk88hd/" rel="noreferrer" target="_blank">one more form field</a>. They got the field, plus renamed functions and a rewrite to review. In another thread, someone described <a href="https://www.reddit.com/comments/1yiifdj/" rel="noreferrer" target="_blank">losing hours of work</a> over a design change.</p>
         <p>Sometimes you can point to the exact thing you want to keep. I wanted that click to give you the code for it.</p>
-        <p>Frogit compares your page with a Git revision, renders each edit in context, then checks your patch against that revision in a temporary folder. It works with static HTML and CSS.</p>
+        <p>In the demo, Keep selected and Undo only change the preview. In your project, Frogit checks your picks against the last commit, backs up your work and saves just the edits you chose. You can also download a Git patch.</p>
         <p>If you’d use this on your next redesign, <a href="https://github.com/bhnsadhu/frogit" target="_blank" rel="noreferrer">star Frogit on GitHub</a>.</p>
       </div>
     </section>
@@ -85,11 +88,11 @@
     <div id="content"></div>
   </dialog>
   <template id="run">
-    <p>Run this from the root of a trusted Git repository where you’ve edited tracked HTML or CSS. Frogit compares index.html and its styles with HEAD.</p>
+    <p>Ask your agent to leave tracked HTML and CSS edits unstaged. Run this at your Git repo’s root. Keep selected requires a comparison with your last commit (HEAD).</p>
     <div class="command"><code>npx github:bhnsadhu/frogit</code><button>Copy</button></div>
-    <p>To try the record shop without touching a project, run the demo from any folder.</p>
+    <p>Click Keep selected to save only your picks. Frogit backs up the reviewed files in your local Git directory. Undo restores them in the same session. Try the record shop demo without changing files.</p>
     <div class="command"><code>npx github:bhnsadhu/frogit demo</code><button>Copy</button></div>
-    <p>Use Node.js 22.14 or newer, Git and Chrome or Edge. Page scripts stay off. For a different entry page, add <code>--page public/index.html</code>. Press Ctrl+C in the terminal to stop.</p>
+    <p>Use Node.js 22.14+, Git and Chrome or Edge. Page scripts stay off. For another page, add <code>--page public/index.html</code>. Press Ctrl+C to stop.</p>
   </template>
   <svg id="tongue" aria-hidden="true"><path stroke="#151614" stroke-width="12"/><path stroke="#ff83a3" stroke-width="8"/><circle r="9" fill="#ff83a3" stroke="#151614" stroke-width="2"/></svg>
   <span id="caught" class="number" hidden aria-hidden="true"></span>

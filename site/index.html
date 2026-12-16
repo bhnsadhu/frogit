@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Frogit · Keep the change</title>
-  <meta name="description" content="Your coding agent changed three things. Click the one you want and get a checked Git patch. Try Frogit on the UIUC Learnathon example, then run it locally on HTML and CSS.">
+  <meta name="description" content="Your coding agent changed the whole page. Pick the edits you want and save just those changes to your HTML and CSS. Try Keep selected and Undo in the UIUC Learnathon demo.">
   <link rel="canonical" href="https://frogit.bhanusadhu.com/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Frogit · Keep the change.">
-  <meta property="og:description" content="Click the part of a redesign you want to keep. Get a Git patch for just that edit.">
+  <meta property="og:description" content="Pick the parts of a redesign you like. Save just those edits to your files in one click.">
   <meta property="og:image" content="https://frogit.bhanusadhu.com/learnathon.png">
   <meta property="og:image:alt" content="A lime green frog catches a flying event ticket with its pink tongue.">
   <meta name="twitter:card" content="summary_large_image">
@@ -35,7 +35,7 @@
     <section class="hero">
       <div class="pitch wrap">
         <h1><span>Keep the change.</span></h1>
-        <p>Your AI agent edited the whole page. Click the part you want&nbsp;to&nbsp;keep and get a Git patch for just that edit.</p>
+        <p>Your agent changed the whole page. Pick the parts you like and save just those edits to your files in one click.</p>
         <div class="start">
           <a class="go" href="#demo">Try the demo</a>
           <button class="copy" data-copy="npx github:bhnsadhu/frogit" aria-label="Copy the Frogit command"><code>npx github:bhnsadhu/frogit</code><!--copy--></button>
@@ -74,7 +74,7 @@
       <div class="wrap">
         <div class="section-copy reveal">
           <h2 tabindex="-1" id="demo-title">One request. Three edits.</h2>
-          <p id="lead">You asked for a green Browse button. Your agent changed the ticket and headline too. Click Browse to keep just the button.</p>
+          <p id="lead">You asked for a green Browse button. Click it, then Keep selected. Undo brings back the pink ticket and white headline. This demo only changes the preview.</p>
         </div>
         <div class="sample" data-ui>
           <div class="character mini"><!--character--></div>
@@ -96,23 +96,23 @@
       <div class="wrap">
         <div class="reveal section-copy">
           <h2>Try it on your next edit.</h2>
-          <p>Run Frogit after your agent finishes and before you commit. Your code stays on your machine.</p>
+          <p>Tell your agent, “Make the edits, then stop before you stage or commit anything.” Your code stays on your machine.</p>
         </div>
         <ol class="steps">
-          <li class="reveal"><div><h3>Start in your repo.</h3><p>Run this in a Git project with changes to tracked HTML or CSS. It compares your working files with the last commit.</p></div>
+          <li class="reveal"><div><h3>Run Frogit in your repo.</h3><p>Once your agent finishes, run this at the root of your Git repo. Frogit compares tracked HTML and CSS with your last commit (HEAD). Leave those files unstaged.</p></div>
             <button class="copy" data-copy="npx github:bhnsadhu/frogit" aria-label="Copy command to run locally"><code>npx github:bhnsadhu/frogit</code><!--copy--></button>
           </li>
-          <li class="reveal"><div><h3>Click what you like.</h3><p>Frogit renders the page with each edit left out in turn. That tells it which pixels an edit changed. If two overlap, you choose.</p></div>
+          <li class="reveal"><div><h3>Click what you like.</h3><p>Click a changed button, headline or other part of the page. Your pick shows what will stay. Switch to All edits to add or remove picks.</p></div>
             <div class="swatch" aria-hidden="true"><span>Original</span><span class="stub">Browse</span><span class="stub green">Browse</span><span>Your pick</span></div>
           </li>
-          <li class="reveal"><div><h3>Take the patch.</h3><p>Review the code, then download it. Frogit tests the patch in a temporary folder. Apply it to a clean copy of the base commit. Your current files stay intact.</p></div>
+          <li class="reveal"><div><h3>Click Keep selected.</h3><p>Frogit backs up every reviewed file in your local Git directory, then saves only your checked picks. Click Undo in the same session to bring back all the other edits.</p></div>
             <div class="delta" aria-label="The chosen background color change"><code>− background: #ff6208;</code><code>+ background: #acfa52;</code></div>
           </li>
         </ol>
         <p class="support">Works with static HTML and CSS. Page scripts stay off. Requires Git, Node.js 22.14+ and Chrome or Edge.</p>
         <details>
           <summary>How do I use the patch?</summary>
-          <p>For your own project, start in a clean checkout of the commit shown by Frogit. Your working copy already contains the edits. Check the file first, then apply it and review the result.</p>
+          <p>Downloading a patch is optional and leaves your files alone. Use it if you’ve already staged changes to the reviewed files or you’re comparing with an older commit. Start in a clean checkout of the commit shown by Frogit. Check the patch, then apply it and review the result.</p>
           <pre>git apply --check ~/Downloads/frogit.patch
 git apply ~/Downloads/frogit.patch
 git diff</pre>
