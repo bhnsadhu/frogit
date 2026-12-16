@@ -1,7 +1,7 @@
 {
   "name": "frogit",
   "version": "0.1.0",
-  "description": "Click a visual change on your page. Export just its Git patch.",
+  "description": "Click an element on a web page, compare its Git history and restore one look.",
   "type": "module",
   "bin": {
     "frogit": "bin/frogit.js"
@@ -27,10 +27,12 @@
     "offline": "node scripts/offline.js",
     "build": "node scripts/site.js",
     "trial": "node scripts/trial.js",
+    "versions": "node scripts/versions.js",
     "learnathon": "node scripts/learnathon.js"
   },
   "dependencies": {
     "diff": "9.0.0",
+    "parse5": "8.1.1",
     "playwright-core": "1.66.0",
     "pngjs": "7.0.0",
     "postcss": "8.5.35"
