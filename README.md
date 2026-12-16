@@ -1,146 +1,149 @@
-<img src="public/logo.svg" alt="" width="64">
+<img src="public/logo.svg" width="64" alt="">
 
 # Frogit
 
-**Pick changes on a web page and save just those edits to your HTML and CSS.**
+**Click an element on your page. See its past designs from Git. Bring one back.**
 
-**[Try it on the UIUC Learnathon page](https://frogit.bhanusadhu.com/)** · Click the green Browse button, press **Keep selected**, then try **Undo**. This demo changes only the preview.
+**[Try the picker at frogit.bhanusadhu.com](https://frogit.bhanusadhu.com/)** · Compare four versions of the Browse button on a sample UIUC Learnathon page.
 
-![The frog catches an edit. Selecting Browse keeps the green button while the headline and ticket return to orange. Undo brings all three edits back.](docs/screenshots/demo.gif)
+![The frog grabs the Browse button. The picker previews a blue pill and a cream button on the same page, applies the cream design and undoes it.](docs/screenshots/demo.gif)
 
-## Why keep just one change?
+## I liked the old button
 
-You asked your coding agent for a green button. It also gave you a white headline and a pink ticket. In a code review you have to track down the rules behind all three, even though you know which one you want as soon as you see the page.
+Your coding agent got the layout right, but the button looked better a few commits ago. You remember the shape and color. You might have no idea which commit changed them.
 
-**The goal is to keep the button, restore the original headline and ticket, and let you change your mind.**
+Frogit puts earlier designs next to the current page so you can choose by sight. **Success means getting the old button back while keeping the new layout and your other work.**
 
-## Use it on your own work
+## Try it in a project
 
-1. **Leave your changes unstaged.** From the root of a trusted Git repo with a tracked `index.html`, run `npx github:bhnsadhu/frogit`. For a nested page, add `--page public/index.html`.
-2. **Pick an edit.** Click a numbered area in **All edits**. If several rules overlap, choose the one you meant. The list includes edits outside the current view.
-3. **Check the result.** Compare **Your pick** to **Original**. A rule can style several elements. Look through the whole list before saving.
-4. **Press Keep selected.** Frogit backs up the reviewed files and writes your selection into your working tree. **Every unchecked edit in those files is set aside**, including edits you cannot see on this page. Git staging and commits stay as they were.
-5. **Use Undo** to bring back the full set of edits while this session is running. **Show backup location** gives you the directory for manual recovery later.
+Run `npx github:bhnsadhu/frogit` from the root of a trusted Git repository with a tracked HTML page and CSS. Add `--page public/index.html` for a nested page. A clean checkout works too.
 
-<img src="docs/screenshots/saved.png" width="820" alt="The local review shows the green Browse button saved to disk, two other edits set aside, Undo and Show backup location.">
+1. **Click the element.** Choose a button, headline or card in the local preview. The menu lists visible targets and helps reach overlapping elements.
+2. **Compare the thumbnails.** The working copy comes first. Earlier versions show the commit title, short hash and date. Select one to see it on the page you have now.
+3. **Choose Use this version.** Frogit checks the proposed change and backs up the affected files before saving. Other edits in the same file stay in place.
+4. **Undo or pick another element.** Undo brings back the files from before the latest save. Picking another element starts a fresh review of the updated page and ends that Undo opportunity.
 
-A backup is a copy of each reviewed file with its project path inside `frogit/before-*` in the local Git directory. It remains on disk after Undo or exit. Keep it private. The session ends when you stop the command or leave it idle for 30 minutes.
+<img src="docs/screenshots/history.png" width="830" alt="The local picker shows the current green button and three previous designs from a test Git repository. The cream version is previewed with the newer headline and ticket.">
 
-To reproduce this save with real files, copy just `index.html` and `learnathon.css` from the [example](examples/learnathon) into a new Git repository and commit those two files. Replace the contents of `learnathon.css` with [edited.css](examples/learnathon/edited.css) and run Frogit there. After keeping Browse, `git diff` should show a single changed line. Undo should bring back all three color changes.
+The screenshot comes from a temporary Git repository with **three commits and one working copy**. The [web example](examples/learnathon/versions) uses curated sample designs and only changes the preview. You can practice with `npx github:bhnsadhu/frogit demo` as well.
 
 ## Product decisions
 
 | Decision | Trade-off |
 | --- | --- |
-| Start on the rendered page | You can recognize a button by sight. The list still matters for changes below the fold. |
-| Select a whole CSS rule | Related style changes stay together. A color and a size change inside one rule travel as a pair. |
-| Preview before saving | Each choice takes a render or reuses an existing one. You see the combined effect before touching a file. |
-| Back up before writing | Recovery takes extra disk space. Old backups remain in the local Git directory until you remove them. |
-| Keep patch export available | When a reviewed file has staged changes or the base is older than HEAD, you can take a patch to a clean checkout of that revision. Direct saving is disabled. |
+| Show old styles on the current page | You can judge whether the earlier button fits the new layout. The surrounding design may differ from its historical appearance. |
+| Look back 20 first-parent commits by default | This bounds the search. Increase it to 100 for older work. Edits on merged branches appear through the merge result. |
+| Keep one thumbnail per distinct rendered result | Several commits can describe the same look. The newest matching version represents them. |
+| Require a unique CSS match on the current page | Rules shared by several elements cannot be restored in isolation. A rule can still affect another page that uses the same selector. |
+| Save files locally and keep a recovery copy | Each save uses some disk space. Copies remain in the Git directory after you close the viewer. |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  subgraph input["Capture"]
+  subgraph page["Current page"]
     direction LR
-    a["Git revision"] --> b["Compare files"]
-    c["Working files"] --> b
-    b --> d["Group edits"]
+    a["Tracked files"] --> b["Render page"] --> c["Measure targets"]
   end
-  subgraph rendering["Preview"]
+  subgraph history["Element history"]
     direction LR
-    e["Render variations"] --> f["Map changed pixels"] --> g["Pick edits"]
+    d["Chosen element"] --> e["Match past source"] --> f["Render candidates"] --> g["Group identical looks"]
   end
-  subgraph output["Save"]
+  subgraph save["Restore"]
     direction LR
-    h["Verify selection"] --> i["Check files"] --> j["Back up"] --> k["Write picks"]
+    h["Chosen version"] --> i["Check files"] --> j["Save backup"] --> k["Write changes"]
   end
-  input --> rendering --> output
+  page --> history --> save
 ```
 
-The CLI runs Chromium and a [local review server](src/server.js). The browser sends edit IDs. The server rebuilds the selection from its own snapshot. The hosted example uses precomputed images and patches from [the Learnathon fixture](examples/learnathon).
+The CLI serves a [private viewer](src/server.js) on this computer. A headless browser renders the page with scripts and external resources disabled. The public website runs a static example and never needs access to your repository.
 
-## What made this tricky
+## Why matching takes care
 
-**One line can contain several changes.** A line diff groups adjacent minified rules. [The splitter](src/changes.js) matches rules and HTML elements by position and structure, then checks whether recombining all the edits reproduces the new text. [The adjacent-button test](test/review.test.js) separates two color edits on a single line.
+**The third button can move.** Matching by position alone can select the wrong sibling after a reorder. [The source matcher](src/element-source.js) uses stable IDs, unique classes or an unambiguous tag for simple text and inline styles. It leaves other attributes, handlers and nested markup alone.
 
-**A click can mean more than one thing.** [The renderer](src/review.js) captures the original page, the edited page twice and one version per omitted edit. That takes six initial captures for three edits. [Pixel comparison](src/vision.js) filters unstable areas. In one of the ten trial cases a button moved and changed color, so the viewer asked which change to keep.
+**One CSS block can describe two controls.** Replacing the block for `.buy, .sell` would recolor both. The [grouped selector test](test/element-source.test.js) separates the requested selector and preserves the other declarations. Duplicate rules with ambiguous matches are skipped.
 
-**The files can change while the viewer is open.** [The writer](src/workspace.js) checks the revision, staging, paths and exact file contents again. It prepares replacements before renaming each file. Multiple renames cannot form a single atomic operation. A [late-failure test](test/rollback.test.js) verifies that rollback restores one file and leaves new typing in the other alone.
+**Different source can produce identical pixels.** The [history engine](src/history.js) renders the matching changes against today's files. In a [five-commit example](test/history.test.js), equivalent reds and a heading-only edit collapse to three button choices including the working copy.
 
-## What the checks show
+**An editor can save while the picker is open.** [The writer](src/workspace.js) rechecks Git state and exact file contents. It prepares replacements before renaming each file. A multi-file save is not atomic. A [rollback test](test/rollback.test.js) checks that a late failure preserves newer typing while restoring the other file.
 
-- **48 automated tests** cover parsing, visual selection, the local API, browser behavior and writes. [The browser test](test/keep-browser.test.js) saves a CSS change, restores an unchecked HTML file, reloads, undoes the save and then attempts to overwrite newer typing.
-- **10 of 10** [controlled cases](scripts/fixtures/cases.js) produced the intended CSS. Nine resolved directly and one required a choice. The trial compares the patched text with a hand-specified result.
-- **7 combinations** of the three Learnathon edits have [source checks](test/learnathon.test.js). Selecting Browse alone changes one background from orange to green.
+## Verification
 
-These checks use controlled examples. We have yet to measure how much time developers save on their own reviews.
+- **66 automated tests** cover Git history, markup and CSS matching, visual comparisons, browser interaction, backup and recovery, and the separate pending-edit review.
+- **Nine alternatives** across three elements in the [Learnathon demo](test/demo-versions.test.js) have pixel checks. Each changes its intended region and leaves the other two regions alone.
+- **Two consecutive saves** in a [temporary checkout](test/history.test.js) restore a headline and a button. Undoing the second keeps the first change. A stale tab cannot undo the newer review.
 
-## How it came together
+These are controlled examples. There is no measured recovery rate across production projects yet.
 
-1. **File comparison.** Read committed and edited text, then verify a partial patch in a temporary directory.
-2. **Visual selection.** Link edits to screen regions and give ambiguous clicks a chooser.
-3. **Practice runs.** Add a record shop for offline use and the interactive Learnathon page for the web.
-4. **Direct saves.** Put backup, Keep selected and Undo into the local review so applying a patch by hand is optional.
+## How it evolved
+
+1. **Find visible edits.** Connect changed rules to regions on a rendered page.
+2. **Handle overlap.** Let the user choose when a click could refer to several edits.
+3. **Save and recover.** Add checked writes, file backups and Undo.
+4. **Look back through Git.** Make the element the starting point and compare its previous designs on the current page.
 
 ## Stack
 
-| Layer | Tools |
+| Layer | Implementation |
 | --- | --- |
-| Viewer | HTML, CSS, JavaScript, SVG and Canvas |
-| File comparison | Node.js, Git, PostCSS and diff |
-| Rendering | Playwright Core, Chromium and pngjs |
-| Verification | Node test runner, temporary Git repositories and browser tests |
-| Web demo | Static files on Vercel |
+| Viewer | HTML, CSS, JavaScript and Canvas |
+| Source history | Git, Node.js, parse5 and PostCSS |
+| Visual comparison | Playwright Core, Chromium and pngjs |
+| Local writes | Git patch verification, Node filesystem operations and backups |
+| Web example | Pre-rendered PNG layers served as static files on Vercel |
 
-## Run it locally
+## Commands
 
-Install Git, Node.js 22.14 or newer and Chrome or Edge. The first command below opens the practice viewer. Stop it with Ctrl+C before starting another session.
+Use Node.js 22.14 or newer, Git and Chrome or Edge. There are no accounts or API keys to set up. Run one viewer at a time and stop it with Ctrl+C.
 
 ```bash
-# Practice with a record shop. This only changes the preview.
+# Open the Learnathon practice page.
 npx github:bhnsadhu/frogit demo
 
-# Review an existing project's tracked, unstaged changes from its root.
+# Browse element history from the root of your own Git repository.
 npx github:bhnsadhu/frogit
 
-# Compare a nested page at a phone viewport.
-npx github:bhnsadhu/frogit --page public/index.html --width 390 --height 844
+# Look further back at a smaller viewport.
+npx github:bhnsadhu/frogit --history 50 --page public/index.html --width 390 --height 844
 
-# Develop the tool in a separate checkout.
+# Review pending edits against the last commit.
+npx github:bhnsadhu/frogit --review
+
+# Develop Frogit in a separate directory.
 git clone https://github.com/bhnsadhu/frogit.git
 cd frogit
 npm ci
-npm test                # Run automated checks.
-npm run trial           # Compare the ten expected CSS outcomes.
-npm run offline         # Build the standalone record shop.
-npm run build           # Assemble the Learnathon site in dist/.
+npm test             # Run the test suite.
+npm run versions     # Regenerate the sample designs.
+npm run build        # Assemble the web demo in dist/.
 ```
 
-No credentials are needed. Set `FROGIT_CHROME` to a Chromium executable if automatic discovery fails. Pass `--no-open` for a private review link in the terminal. The site deploys the output of `npm run build`.
+For a coding workspace, the optional [Frogit skill](skills/frogit/SKILL.md) explains how to open the picker and check the result. Set `FROGIT_CHROME` to a Chromium executable if needed. Use `--no-open` to print a private local link. Keep that link to yourself.
 
-## Repository map
+**Review mode** serves a different purpose. Choose the uncommitted changes you want to keep. Pressing **Keep selected** sets aside every unchecked change in the reviewed files. Downloading a patch leaves those files alone. Use `demo --review` to practice on the record shop.
+
+## Where to look in the code
 
 ```text
-bin/frogit.js       Start and stop a review
-src/project.js      Read tracked files and check patches
-src/changes.js      Separate and recombine edits
-src/render.js       Capture isolated page variants
-src/review.js       Build previews and verify selections
-src/workspace.js    Back up, save and undo
-public/             Local viewer and shared picker
-site/               Web page and frog animation
-examples/           Sample HTML and CSS
-scripts/            Trials, demo generation and static builds
-test/               Browser, Git and unit tests
+bin/frogit.js          Commands and session lifecycle
+src/project.js         Git history and working files
+src/render.js          Browser rendering and local assets
+src/history.js         Element inspection and historical previews
+src/element-source.js  Matching styles and simple text
+src/workspace.js       File checks, backups and Undo
+src/review.js          Pending-edit review mode
+public/versions.js     Version thumbnails and selection
+site/                  Landing page and frog
+examples/              Learnathon and record shop fixtures
+test/                  Git, browser and source tests
 ```
 
-## Limits and next steps
+## Boundaries and next steps
 
-- One review handles up to **32 edits** in modified, tracked HTML and CSS files. New, deleted and untracked files are excluded.
-- Page scripts and external resources are disabled. Pages built at runtime need a static version first. Unchanged assets come from the base commit.
-- The viewer checks one viewport at a time. A successful save cannot prove how another page or screen size will behave.
-- Pause other editors and automated changes while saving. If newer work blocks Undo, use the backup to recover only the parts you need.
+- Frogit works with tracked static HTML and CSS. Pages rendered by JavaScript need a tracked static version with its own history.
+- Git cannot supply intermediate edits overwritten before a commit. Renamed files, replaced selectors and ambiguous elements can leave gaps.
+- Results reflect one viewport. Check other pages and sizes before committing a shared stylesheet.
+- Pause other writers before saving. A staged target file or newer edit can block saving or Undo. **Show backup location** points to the original files inside the local Git directory. Sessions expire after 30 idle minutes.
 
-The next experiment is a timed review on real projects, tracking both completion time and unwanted edits that make it into the final diff.
+The next measurement is how often developers can recover the design they remember, how long it takes and whether anything else changed.
