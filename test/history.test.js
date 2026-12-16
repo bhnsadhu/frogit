@@ -150,3 +150,41 @@ test('a browser click previews historical text and color, saves just the button 
   await check(html('Order', 'Latest heading'), css('green', 'purple'))
   assert.deepEqual(errors, [])
 })
+
+test('picking another element reads the saved page and protects the new session from older tabs', async t => {
+  const { edit, check, open } = await shop(t)
+  const page = '<link rel="stylesheet" href="store.css"><svg><text class="title" y="50">Sale</text></svg><button id="buy">Buy</button>'
+  const sheet = (fill, color) => '.title { fill: ' + fill + ' }\n' + css(color)
+  await edit(page, sheet('blue', 'red'), 'First design')
+  await edit(page, sheet('green', 'gray'), 'Updated design')
+  const review = await open()
+  review.model.canRestart = true
+  const session = await serve({ ...review, restart: open })
+  t.after(() => session.close())
+  const { origin, hash } = new URL(session.url)
+  const post = async (body, expected = 200) => {
+    const result = await fetch(origin + '/api', {
+      method: 'POST', headers: { origin, authorization: 'Bearer ' + hash.slice(1), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    assert.equal(result.status, expected)
+    return result.json()
+  }
+  async function choose(name, version) {
+    const model = await post({ action: 'model' })
+    assert.equal(model.version, version)
+    const target = model.targets.findIndex(item => item.name === name)
+    assert.ok(target >= 0)
+    const { versions } = await post({ action: 'versions', target })
+    assert.equal(versions.length, 2)
+    return post({ action: 'restore', version, target, choice: versions[1].id })
+  }
+  await choose('Sale', 0)
+  await check(page, sheet('blue', 'gray'))
+  await post({ action: 'restart', version: 1 })
+  await post({ action: 'undo', version: 1 }, 409)
+  await choose('Buy', 2)
+  await check(page, sheet('blue', 'red'))
+  await post({ action: 'undo', version: 3 })
+  await check(page, sheet('blue', 'gray'))
+})

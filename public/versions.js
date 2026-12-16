@@ -29,7 +29,10 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
   undo.id = 'undo'
   const backup = el('button', 'minor', 'Show backup location')
   backup.id = 'backup'
-  actions.append(status, restore, undo, backup)
+  const restart = el('button', 'minor', 'Pick another element')
+  restart.id = 'another'
+  restart.title = 'Start a fresh review with your saved files. The backup stays on disk.'
+  actions.append(status, restore, undo, backup, restart)
   aside.replaceChildren(header, list, actions)
   $('.tabs').replaceWith(state)
   workspace.classList.add('history')
@@ -74,7 +77,8 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
   }
   for (const [i, target] of targets.entries()) {
     const label = target.tag ? target.tag + ' · ' + target.name : target.name
-    const item = el('option', '', label)
+    const concise = target.identifier && target.name.length > 16 ? target.tag + ' · ' + target.identifier : label
+    const item = el('option', '', concise)
     item.value = i
     picker.append(item)
     const hit = el('button', 'history-target box')
@@ -116,6 +120,8 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
     undo.hidden = !kept
     undo.disabled = writing
     backup.hidden = !model.kept?.backup
+    restart.hidden = !kept || !model.canRestart
+    restart.disabled = writing
     picker.disabled = writing || kept || !targets.length
     overlay.hidden = kept
     for (const item of [...list.children, ...hits]) item.disabled = writing || kept
@@ -131,7 +137,7 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
     status.className = ''
     if (model.kept) {
       status.className = 'ok'
-      status.textContent = sample ? 'Applied in the demo. Undo to try another.' : 'Saved. Undo restores your previous files.'
+      status.textContent = sample ? 'Applied in the demo. Undo to try another.' : 'Saved. Undo is available until you pick another element.'
     } else if (!item) status.textContent = targets.length ? 'Click an element to see its versions.' : 'No elements found in this view. Try a different page or viewport.'
     else if (versions.length === 1) status.textContent = 'No earlier look matched this element. Try another element or a longer history.'
     else if (!choice) status.textContent = 'Choose a past version to preview it here.'
@@ -207,6 +213,18 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
   }
   restore.onclick = () => save(false)
   undo.onclick = () => save(true)
+  restart.onclick = async () => {
+    writing = true
+    lock()
+    status.textContent = 'Opening the updated page…'
+    try {
+      await api({ action: 'restart', version: model.version })
+      location.reload()
+    } catch (error) {
+      writing = false
+      failed(error)
+    }
+  }
   backup.onclick = () => modal('Your backup',
     el('p', '', 'The files from before your save are here. These copies stay on this computer when the session ends.'),
     el('pre', '', model.kept.backup))

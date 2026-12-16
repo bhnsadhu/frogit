@@ -41,7 +41,7 @@ function inspectPage() {
     const tag = element.localName
     const index = counts.get(tag) ?? 0
     counts.set(tag, index + 1)
-    if (!(element instanceof HTMLElement) || /^(html|body|head|style|script|link|template)$/.test(tag)) continue
+    if (!(element instanceof HTMLElement || tag === 'text') || /^(html|body|head|style|script|link|template)$/.test(tag)) continue
     const rect = element.getBoundingClientRect()
     if (rect.width < 4 || rect.height < 4 || rect.x >= innerWidth || rect.y >= innerHeight ||
         rect.right <= 0 || rect.bottom <= 0 || getComputedStyle(element).visibility !== 'visible') continue
@@ -50,7 +50,7 @@ function inspectPage() {
     if (!selectors.length && !element.hasAttribute('style') && !simple && !element.id) continue
     if (!selectors.length && !element.id && !element.classList.length && document.getElementsByTagName(tag).length > 1) continue
     const key = { tag, id: element.id, classes: [...element.classList], index }
-    const label = element.getAttribute('aria-label') || element.innerText?.trim() || ''
+    const label = element.getAttribute('aria-label') || element.innerText?.trim() || element.textContent.trim()
     const name = (label.replace(/\s+/g, ' ').slice(0, 44) || element.id || key.classes[0] || tag)
     const box = { x: rect.x, y: rect.y, w: rect.width, h: rect.height }
     targets.push({ name, key, selectors, box })
@@ -71,7 +71,9 @@ export async function historyReview(browser, source, { width = 1200, height = 80
   } }, { width, height })
   let elements
   const now = await view.draw(current, async tab => { elements = await tab.evaluate(inspectPage) })
-  const targets = elements.map(({ name, key, box }) => ({ name, tag: key.tag, box }))
+  const targets = elements.map(({ name, key, box }) => ({
+    name, tag: key.tag, box, identifier: key.id || key.classes[0],
+  }))
   const model = { name: source.name, page, revision: source.revision, width, height, targets,
     after: image(now), commits: timeline.length, blocked: view.blocked.size, version: 0 }
   const snapshots = new Map()
@@ -82,6 +84,7 @@ export async function historyReview(browser, source, { width = 1200, height = 80
       const text = await entry.read(name)
       if (text != null) result.set(name, text)
     }
+    if (snapshots.size >= 20) snapshots.delete(snapshots.keys().next().value)
     snapshots.set(entry.revision, result)
     return result
   }

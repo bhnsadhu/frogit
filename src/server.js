@@ -60,6 +60,7 @@ async function readAction(req, model) {
   const versioned = Number.isSafeInteger(body.version) && body.version >= 0
   if (keys === 2 && action === 'undo' && versioned) return body
   if (model.targets) {
+    if (keys === 2 && versioned && action === 'restart' && model.canRestart) return body
     if (!Number.isInteger(target) || target < 0 || target >= model.targets.length) return null
     if (keys === 2 && action === 'versions') return body
     if (keys === 4 && versioned && action === 'restore' && typeof choice === 'string' && /^[a-f0-9]{64}$/.test(choice)) return body
@@ -75,7 +76,7 @@ async function readAction(req, model) {
   return null
 }
 
-export async function serve({ model, preview, keep, versions, restore, undo, idleMs = 30 * 60_000, onClose }) {
+export async function serve({ model, preview, keep, versions, restore, undo, restart, idleMs = 30 * 60_000, onClose }) {
   const token = randomBytes(32).toString('hex')
   const bearer = Buffer.from('Bearer ' + token)
   let host, closing, timer
@@ -134,12 +135,23 @@ export async function serve({ model, preview, keep, versions, restore, undo, idl
     // the queue usable after an error and pause idle shutdown during work.
     pending++
     resetIdle()
-    const job = queue.then(() => {
+    const job = queue.then(async () => {
       if (closing || res.destroyed) return
       if (body.action === 'model') return model
       if (body.action === 'versions') return versions(body.target)
       if (body.action === 'preview') return preview(body.ids)
       if (body.version !== model.version) throw new WorkspaceError('This review changed in another tab. Refresh the page.')
+      if (body.action === 'restart') {
+        if (!model.kept || !restart) throw new WorkspaceError('Save a version first.')
+        const next = await restart()
+        next.model.version = model.version + 1
+        next.model.canRestart = true
+        model = next.model
+        versions = next.versions
+        restore = next.restore
+        undo = next.undo
+        return { version: model.version }
+      }
       if (body.action === 'restore') return restore(body.target, body.choice)
       return body.action === 'keep' ? keep(body.ids) : undo()
     })

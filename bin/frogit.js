@@ -118,6 +118,11 @@ async function main() {
       },
     })
     if (stopped) return
+    if (!practice && !reviewing) {
+      result.model.canRestart = true
+      result.restart = async () => historyReview(browser,
+        await project(directory, { page: values.page, history: +history }), { width: +width, height: +height })
+    }
     session = await serve({ ...result, onClose: closeBrowser })
     if (stopped) return await session.close()
     console.error('Open this private link to review changes. Press Ctrl+C to stop.')
