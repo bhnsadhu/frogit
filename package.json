@@ -28,7 +28,8 @@
     "build": "node scripts/site.js",
     "trial": "node scripts/trial.js",
     "versions": "node scripts/versions.js",
-    "learnathon": "node scripts/learnathon.js"
+    "learnathon": "node scripts/learnathon.js",
+    "stress": "node scripts/stress.js"
   },
   "dependencies": {
     "@babel/parser": "7.29.20",
