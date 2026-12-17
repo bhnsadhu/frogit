@@ -1,0 +1,47 @@
+name: Verify Frogit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: 22.14.0
+          - os: macos-latest
+            node: 24
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run stress
+      - run: npm run build
+      - name: Check the installed package outside the checkout
+        run: |
+          stage=$(mktemp -d)
+          archive=$(npm pack --silent --ignore-scripts --pack-destination "$stage")
+          npm install --prefix "$stage" --ignore-scripts --no-audit --no-fund "$stage/$archive"
+          "$stage/node_modules/.bin/frogit" --version
+          # Resolve the tests' relative imports against only the files that ship.
+          installed="$stage/node_modules/frogit"
+          mkdir -p "$installed/test"
+          cp test/{cli,history,react,viewer}.test.js "$installed/test/"
+          cd "$installed"
+          node --test test/*.test.js

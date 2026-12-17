@@ -20,6 +20,8 @@ The expected set contains 27 unique file, line and label combinations. A duplica
 
 For each of three controls, the test checks five visually distinct options, including the working copy. It compares the control's color and every pixel outside its box. It then saves the oldest option and checks every tracked file, the backup and the staged tree before and after Undo.
 
+[Verify Frogit](../.github/workflows/verify.yml) runs the suite, stress test and build on Linux and macOS. It also installs the packed archive in an empty directory and runs CLI, history, React and browser tests against the installed files.
+
 ## Version 0.2.0
 
 The synthetic run on macOS with Node.js 24.16 and Chromium 159 returned **27 of 27** expected matches and **zero extra matches**. The three saves covered a Tailwind class, an active branch inside `cn()` and an imported CSS Module. These are measurements on a fixture with a known answer.
@@ -42,13 +44,23 @@ The **36 Next.js restores** also compared the actual diff with the reviewed diff
 
 On the first Next.js run, **29 of 36** entire screenshots and **35 of 36** selected regions matched. Some differences were outside the chosen element. One navigation header still reflected an earlier save. The final run waited for the dev server to serve the expected class after each save and Undo. The renderer also waits for visible images to decode, suppresses transitions during measurement and uses software rendering to reduce image variation.
 
+## Checking the result in the running app
+
+Two portfolio previews matched the saved page even though both had lost the photo. Restoring the frame removed the flex layout that gave the image its height. The frame still had a visible box, so a screenshot comparison alone missed the problem.
+
+Since commit `6e6ba42`, Frogit checks whether a Vite stylesheet edit hides or collapses a previously visible image inside the selected element. When both versions have a single image in a figure, it can retry with the matching image rule. If the image still disappears, Frogit skips that option.
+
+A fresh GitHub install restored three layouts in a disposable copy of the portfolio. All three production builds displayed the image on desktop and mobile. The desktop photo regions matched the previews. Two unrelated text areas differed by 673 pixels in total, including before the edits. The local capture could not load a remote font.
+
+In a separate run, an uncommitted button label survived the restore of a photo layout from 77 commits earlier. After a fresh browser load, all 169,560 pixels in the selected image region matched the preview. Undo restored the stylesheet byte for byte and preserved the button edit. Neither operation changed the Git index or HEAD.
+
 ## Checking another repository
 
 1. Use a temporary clone with enough Git history. Record the current branch, working diff and staged diff. Keep unrelated work in the fixture to test preservation.
 2. Start the project's own local development server and wait for the route to finish building. Choose a page with no required login. For static HTML, skip the server and use `--page`.
 3. Run `npx github:bhnsadhu/frogit --url http://localhost:3000 --history 20`. Substitute the actual port and route. Set `--width 390 --height 844` to test mobile.
 4. Check the file and line, then select **View changes**. Record the expected files and any warning about missing CSS. Compare the preview with the current page.
-5. Choose **Use this version**. Check the actual diff, the files under **Show backup location** and the staged tree. Let the app rebuild, reload the route and check other uses of any shared style or component.
+5. Choose **Use this version**. Check the actual diff, the files under **Show backup location** and the staged tree. Let the app rebuild, reload the route in a separate browser and confirm that the selected content is visible. For images, verify decoding and nonzero dimensions. Check other uses of any shared style or component.
 6. Choose **Undo** and compare the original bytes and staged tree. Wait for the app to reflect the reversal before opening another review.
 
 ## What the results cover
