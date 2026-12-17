@@ -1,68 +1,67 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import postcss from 'postcss'
 import { splitChanges } from '../src/changes.js'
-import { launch, renderer } from '../src/render.js'
+import { patchFor, verify } from '../src/project.js'
+import { launch } from '../src/render.js'
 
-const folder = new URL('../examples/learnathon/', import.meta.url)
+const folder = new URL('../examples/pace/', import.meta.url)
 const read = file => readFile(new URL(file, folder), 'utf8')
-const viewport = { width: 1080, height: 680 }
-const html = await read('index.html')
-const current = await read('edited.css')
-const original = await read('learnathon.css')
-const arcade = await read('versions/arcade.css')
-const varsity = await read('versions/varsity.css')
+const page = 'Home.css'
+const current = await read(page)
+const base = new Map([[page, { before: current }]])
+const sources = await Promise.all([page, 'versions/track.css', 'versions/club.css', 'versions/trail.css'].map(read))
+const rules = sources.map(css => postcss.parse(css, { from: undefined }).nodes)
 const looks = [
-  ['.recap', 'Recap ticket', 'Coral ticket', 'Blue pass', 'Gold stub'],
-  ['.highlight', 'Headline', 'Off-white', 'Neon outline', 'Varsity serif'],
-  ['.browse', 'Browse button', 'Lime green', 'Sky blue pill', 'Cream and gold'],
+  ['.weekly', 'Weekly distance', 'Midnight', 'Lilac', 'Tangerine', 'Evergreen'],
+  ['.workout', 'Workout card', 'Sunset', 'Blue hour', 'Monochrome', 'Violet dusk'],
+  ['.start-run', 'Start run button', 'Lime pill', 'Coral', 'Outline', 'Lavender'],
 ]
 
-// Each earlier look changes one rule against the same current page.
-function restyle(selector, css) {
-  const find = text => postcss.parse(text).nodes.find(node => node.selector === selector)
-  const rule = find(current)
-  const sheet = rule.root()
-  const style = find(css)
-  if (css === original) rule.replaceWith(style)
-  else {
-    for (const decl of style.nodes) {
-      rule.walkDecls(decl.prop, previous => previous.remove())
-      rule.append(decl.clone())
-    }
-  }
-  const result = sheet.toString()
-  const edits = splitChanges('learnathon.css', current, result)
-  if (edits.length !== 1 || edits[0].label.split(' · ')[0] !== selector) {
-    throw new Error('Expected a single rule change for ' + selector)
-  }
-  return result
-}
-
+const viewport = { width: 390, height: 844 }
+const scale = 2
 const browser = await launch()
 try {
-  const page = await browser.newPage({ viewport, javaScriptEnabled: false })
-  await page.setContent(html.replace('<link rel="stylesheet" href="learnathon.css">', '<style>' + current + '</style>'))
-  const { draw, blocked } = renderer(browser, {
-    page: 'index.html', asset: file => file === 'index.html' ? html : null,
-  }, viewport)
-  const capture = async css => {
-    const png = await draw(new Map([['learnathon.css', css]]))
-    return 'data:image/png;base64,' + png.toString('base64')
-  }
-  const after = await capture(current)
+  const tab = await browser.newPage({ viewport, javaScriptEnabled: false, deviceScaleFactor: scale })
+  const failed = []
+  tab.on('requestfailed', request => failed.push(request.url()))
+  await tab.route(/^https?:/, route => route.abort())
+  await tab.goto(new URL('index.html', folder).href)
+  await tab.evaluate(() => document.fonts.ready)
+  const capture = async () => 'data:image/png;base64,' + (await tab.screenshot()).toString('base64')
+  const after = await capture()
   const targets = []
-  for (const [selector, name, title, first, second] of looks) {
-    const { x, y, width: w, height: h } = await page.locator(selector).boundingBox()
-    const versions = [{ title, image: null }]
-    for (const [title, css] of [[first, arcade], [second, varsity], ['Original orange', original]]) {
-      versions.push({ title, image: await capture(restyle(selector, css)) })
+  for (const [selector, name, ...titles] of looks) {
+    const { x, y, width, height } = await tab.locator(selector).boundingBox()
+    const box = { x: x * scale, y: y * scale, w: width * scale, h: height * scale }
+    const versions = []
+    const [rule, ...alternatives] = rules.map(list => list.find(node => node.selector === selector))
+    versions.push({ title: titles[0], css: rule.toString(), image: null })
+    for (const [i, alternative] of alternatives.entries()) {
+      // Always start with the same file. An earlier choice must never leak
+      // into another element's preview, displayed source or patch.
+      const css = alternative.toString()
+      const next = current.replace(rule.toString(), css)
+      const edits = splitChanges(page, current, next)
+      if (edits.length !== 1 || edits[0].label.split(' · ')[0] !== selector) {
+        throw new Error('Expected a single rule change for ' + selector)
+      }
+      const files = new Map([[page, next]])
+      const patch = patchFor(base, files)
+      await verify(base, files, patch)
+      await tab.evaluate(text => {
+        const style = document.querySelector('#version') ?? document.createElement('style')
+        style.id = 'version'
+        style.textContent = text
+        document.querySelector('link[href="Home.css"], #version').replaceWith(style)
+      }, next)
+      versions.push({ title: titles[i + 1], css, patch, image: await capture() })
     }
-    targets.push({ name, box: { x, y, w, h }, versions })
+    targets.push({ name, box, versions })
   }
-  if (blocked.size) throw new Error('Unavailable Learnathon assets')
+  if (failed.length) throw new Error('Unavailable Pace assets: ' + failed.join(', '))
   await writeFile(new URL('versions.json', folder), JSON.stringify({
-    name: 'learnathon.bhanusadhu.com', page: 'index.html', revision: 'sample',
-    ...viewport, after, targets,
+    name: 'Pace', page, revision: 'sample', source: current,
+    width: viewport.width * scale, height: viewport.height * scale, after, targets,
   }))
 } finally {
   await browser.close()

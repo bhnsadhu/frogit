@@ -1,0 +1,21 @@
+.weekly {
+  background: #222428;
+  color: #ffffff;
+  --bar: #bba6ff;
+  --today: #c3ff55;
+  --cap: 6px;
+  border-radius: 22px;
+}
+
+.workout {
+  --scene: none;
+  --label: #ffcf9c;
+  border-radius: 22px;
+}
+
+.start-run {
+  background: #c3ff55;
+  color: #101113;
+  border: none;
+  border-radius: 36px;
+}
