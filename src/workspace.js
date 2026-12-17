@@ -96,9 +96,10 @@ async function replace(root, from, to, validate, backup) {
   }
 }
 
-export async function workspace(root, revision, originals, git) {
+export async function workspace(root, revision, originals, git, guards = new Map()) {
   const gitDir = async () => resolve((await git(root, 'rev-parse', '--absolute-git-dir')).toString().trimEnd())
   const dir = await gitDir()
+  let current
   async function validate(files) {
     if (await gitDir() !== dir || await realpath(dir) !== dir ||
         (await git(root, 'rev-parse', 'HEAD')).toString().trim() !== revision) {
@@ -107,6 +108,10 @@ export async function workspace(root, revision, originals, git) {
     const staged = await git(root, 'diff', '--cached', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', revision, '--')
     if (staged.toString().split('\0').some(name => files.has(name))) {
       throw new WorkspaceError('A reviewed file has staged changes. Download the patch or start a new review after unstaging it.')
+    }
+    // A CSS-only save still depends on the component that identified it.
+    if (files === originals && !current) {
+      for (const [name, file] of guards) await checkFile(root, name, file)
     }
     for (const [name, file] of files) {
       if (file.mixed) throw new WorkspaceError('Mixed line endings in a reviewed file. Download the patch instead.')
@@ -119,7 +124,6 @@ export async function workspace(root, revision, originals, git) {
     return { reason: error instanceof WorkspaceError ? error.message : 'Could not check the working tree. Patch export is available.' }
   }
 
-  let current
   return {
     async keep(contents) {
       if (current) throw new WorkspaceError('Already saved. Refresh the page to undo.')

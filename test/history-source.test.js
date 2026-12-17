@@ -138,3 +138,27 @@ test('a symlinked working directory cannot supply a writable snapshot',
     assert.equal(await source.working(style), null)
     await assert.rejects(source.writerFor([style]), /reviewed/)
   })
+
+test('batched reads keep path boundaries and recheck a component before saving only its linked stylesheet', async t => {
+  const { root, put, commit } = await fixture(t)
+  const file = 'App.tsx'
+  const component = 'export const App = () => <button className="buy">Buy</button>'
+  await put(file, component)
+  await put('ignored.txt', 'other')
+  commit('Start')
+  await put(style, second)
+  commit('Change the stylesheet')
+  const source = await project(root, { url: 'http://localhost:5173', history: 2 })
+  const old = source.timeline[1]
+  await source.working(file)
+  await source.working(style)
+  assert.equal(await old.read(style), null)
+  source.matchStyle(style)
+  assert.deepEqual(await old.readMany([file, style, 'ignored.txt', '../App.tsx', '.git/config', file]),
+    new Map([[file, component], [style, first]]))
+  assert.equal(await old.read(style), first)
+  const writer = await source.writerFor([style], file)
+  await put(file, component.replace('buy', 'order'))
+  await assert.rejects(writer.keep(new Map([[style, first]])), /changed/)
+  assert.equal(await readFile(join(root, style), 'utf8'), second)
+})

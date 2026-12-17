@@ -56,27 +56,42 @@ async function historyOf(root, base, count, files, accepts) {
   const recent = new Map()
   for (let i = 0; i + 2 < fields.length; i += 3) {
     const [revision, subject, date] = fields.slice(i, i + 3)
-    async function read(file) {
-      if (!accepts(file)) return null
-      try {
-        let entry = files.get(file)
-        if (revision !== base) {
-          const row = await git(root, '--literal-pathspecs', 'ls-tree', '-zl', revision, '--', file)
-          entry = treeEntry(row.toString().split('\0')[0])
+    // One tree lookup covers the component and all its matched stylesheets.
+    // Remember missing paths too, since many nearby targets share a file.
+    const entries = new Map()
+    async function readMany(names) {
+      const requested = [...new Set(names)].filter(accepts)
+      const result = new Map()
+      if (revision !== base) {
+        const missing = requested.filter(name => !entries.has(name))
+        for (let i = 0; i < missing.length; i += 32) {
+          const batch = missing.slice(i, i + 32)
+          const rows = await git(root, '--literal-pathspecs', 'ls-tree', '-zl', revision, '--', ...batch)
+          for (const name of batch) entries.set(name, null)
+          for (const row of rows.toString().split('\0')) {
+            const entry = treeEntry(row)
+            if (entry && batch.includes(entry.name)) entries.set(entry.name, entry)
+          }
         }
-        if (entry?.name !== file || entry.size > limit) return null
-        // Most nearby commits share blobs. Bound the cache even for long histories.
+      }
+      for (const file of requested) {
+        const entry = (revision === base ? files : entries).get(file)
+        if (!entry || entry.size > limit) continue
         if (!recent.has(entry.oid)) {
           const bytes = await git(root, 'cat-file', 'blob', entry.oid)
-          if (recent.size >= 16) recent.delete(recent.keys().next().value)
+          if (recent.size >= 32) recent.delete(recent.keys().next().value)
           recent.set(entry.oid, validText(bytes) ? bytes.toString() : null)
         }
-        return recent.get(entry.oid)
-      } catch {
-        return null
+        const value = recent.get(entry.oid)
+        if (value != null) result.set(file, value)
       }
+      return result
     }
-    timeline.push({ revision, subject, date, read })
+    async function read(file) {
+      try { return (await readMany([file])).get(file) ?? null }
+      catch { return null }
+    }
+    timeline.push({ revision, subject, date, read, readMany })
   }
   return timeline
 }
@@ -109,7 +124,8 @@ export async function project(directory, { page, base = 'HEAD', history = 0, url
   const components = app && [...files.keys()].filter(name => componentName(name) && (!page || page === name))
   if (app && !components.length) throw new Error('No matching tracked React files. Check --page or commit the component first.')
   if (!app && !files.has(page)) throw new Error(page + ' is missing from the base commit. Set --page to a tracked HTML file or use --url http://localhost:3000 for React or Next.js.')
-  const accepts = app ? file => componentName(file) && (!page || page === file) : sourceName
+  const matchedStyles = new Set()
+  const accepts = app ? file => matchedStyles.has(file) || (componentName(file) && (!page || page === file)) : sourceName
   const readable = file => accepts(file) || (app && safeName(file) && /\.css$/i.test(file))
   const changes = app ? [] : (await git(root, 'diff', '--name-only', '--no-ext-diff', '--no-textconv',
     '--no-renames', '--diff-filter=M', '-z', revision, '--')).toString().split('\0').filter(Boolean)
@@ -161,14 +177,25 @@ export async function project(directory, { page, base = 'HEAD', history = 0, url
   const writer = app ? undefined : await workspace(root, revision, originals, git)
   const source = { name: basename(root), revision, page, edits, skipped, asset, writer }
   if (!history) return source
-  if (app) Object.assign(source, { url, components, styles: [...files.keys()].filter(f => /\.css$/i.test(f)) })
+  if (app) {
+    const styles = [...files.keys()].filter(f => /\.css$/i.test(f))
+    const paths = new Map(styles.map(name => [join(root, name).replaceAll('\\', '/'), name]))
+    Object.assign(source, { url, components, styles,
+      // Browser paths can only identify a tracked stylesheet already captured
+      // by working(). Never read the path supplied by the application.
+      viteStyle: id => paths.get(id),
+      matchStyle(name) {
+        if (snapshots.has(name) && /\.css$/i.test(name)) matchedStyles.add(name)
+      },
+    })
+  }
   const timeline = await historyOf(root, revision, history, files, accepts)
   async function working(file) {
     if (!readable(file) || !files.has(file)) return null
     if (!snapshots.has(file)) snapshots.set(file, snapshot(file).catch(() => null))
     return (await snapshots.get(file))?.after ?? null
   }
-  async function writerFor(names) {
+  async function writerFor(names, component) {
     const selected = new Map()
     for (const name of names) {
       const record = await snapshots.get(name)
@@ -176,7 +203,13 @@ export async function project(directory, { page, base = 'HEAD', history = 0, url
       selected.set(name, record.original)
     }
     if (!selected.size) throw new Error('Choose a reviewed working file.')
-    return workspace(root, revision, selected, git)
+    const guards = new Map()
+    if (app && component && !selected.has(component)) {
+      const snapshot = await snapshots.get(component)
+      if (!snapshot) throw new Error('Missing component snapshot.')
+      guards.set(component, snapshot.original)
+    }
+    return workspace(root, revision, selected, git, guards)
   }
   return { ...source, timeline, working, writerFor }
 }
