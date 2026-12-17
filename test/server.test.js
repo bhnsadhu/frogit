@@ -187,3 +187,24 @@ test('only the current private viewer can keep or undo, including when requests 
   assert.equal((await sample.send({ body: keep })).status, 400)
   assert.equal((await sample.send({ body: undo })).status, 400)
 })
+
+test('React restart retries a stale bundle and keeps Undo if the app never updates', async t => {
+  for (const updated of [true, false]) {
+    const state = { version: 1, kept: { target: 0 }, react: true, canRestart: true, targets: [{}], after: 'original' }
+    let calls = 0
+    const { send } = await viewer(t, {
+      model: state, restore: () => {}, undo: () => ({ version: ++state.version }),
+      restart: () => ({ model: { ...state, kept: null, after: ++calls === 2 && updated ? 'saved' : 'original' } }),
+    })
+    const response = await send({ body: { action: 'restart', version: 1 } })
+    assert.equal(calls, 2)
+    if (updated) {
+      assert.equal(response.status, 200)
+      assert.equal((await send()).json().after, 'saved')
+    } else {
+      assert.equal(response.status, 409)
+      assert.match(response.json().error, /rebuild/)
+      assert.equal((await send({ body: { action: 'undo', version: 1 } })).status, 200)
+    }
+  }
+})

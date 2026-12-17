@@ -53,6 +53,7 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
   if (!landing) {
     $('h1').textContent = 'Pick an element. See its past.'
     $('#lead').textContent = sample ? 'Try the button, ticket or headline. This example only changes the preview.' :
+      model.react ? 'Pick an element matched to your React source. Saving changes the component everywhere it’s used.' :
       'Click part of the page to see earlier versions. Preview a look before saving it to your files.'
     $('#story').hidden = true
   }
@@ -138,10 +139,14 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
     if (model.kept) {
       status.className = 'ok'
       status.textContent = sample ? 'Applied in the demo. Undo to try another.' : 'Saved. Undo is available until you pick another element.'
-    } else if (!item) status.textContent = targets.length ? 'Click an element to see its versions.' : 'No elements found in this view. Try a different page or viewport.'
+    } else if (!item) status.textContent = targets.length ? 'Click an element to see its versions.' :
+      model.react ? 'No unique JSX match. Check the local route and try --page with a tracked component file.' :
+      'No elements found in this view. Try a different page or viewport.'
     else if (versions.length === 1) status.textContent = 'No earlier look matched this element. Try another element or a longer history.'
     else if (!choice) status.textContent = 'Choose a past version to preview it here.'
-    else status.textContent = sample ? 'Only this element changes in the demo.' : 'Updates matching styles and text. A backup is saved first.'
+    else status.textContent = sample ? 'Only this element changes in the demo.' :
+      model.react ? 'Saves to ' + title.textContent + ' after making a backup.' :
+      'Updates matching styles and text. A backup is saved first.'
     lock()
   }
   function failed(error) {
@@ -155,6 +160,10 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
     if (sample) model.kept = null
     if (active >= 0) position(hits[active], targets[active].box)
     active = i
+    if (model.react) {
+      title.textContent = targets[i].file + ':' + targets[i].line
+      title.title = title.textContent
+    }
     picker.value = i
     for (const [n, hit] of hits.entries()) hit.setAttribute('aria-pressed', n === i)
     versions = []

@@ -24,6 +24,7 @@ test('help describes both commands, the defaults and a nested page', () => {
   assert.match(result.stdout, /frogit demo/)
   assert.match(result.stdout, /--base HEAD~1 --page public\/index.html/)
   assert.match(result.stdout, /--no-open/)
+  assert.match(result.stdout, /--url http:\/\/localhost:3000/)
   assert.match(result.stdout, /1200/)
   assert.match(result.stdout, /800/)
 })
@@ -41,6 +42,13 @@ test('argument errors are actionable and produce no review link', () => {
     [['--page'], /--page/],
     [['one', 'two'], /one repository/],
     [['demo', '--page', 'index.html'], /built-in/],
+    [['demo', '--url', 'http://localhost:3000'], /built-in/],
+    [['--url', 'http://localhost:3000', '--review'], /without --review/],
+    [['--url', 'http://localhost:3000', '--base', 'HEAD'], /without --review/],
+    [['--url', 'http://example.org/'], /local app/],
+    [['--url', 'file:///tmp/test'], /local app/],
+    [['--url', 'http://localhost:3000', '--page', '../App.tsx'], /tracked JSX/],
+    [['--page', 'src/App.tsx'], /--url/],
     [['--base', 'HEAD~1', 'demo'], /built-in/],
     [['demo', '--width', '390.5'], /width/],
     [['--height=0'], /height/],

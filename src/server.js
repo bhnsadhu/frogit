@@ -143,7 +143,15 @@ export async function serve({ model, preview, keep, versions, restore, undo, res
       if (body.version !== model.version) throw new WorkspaceError('This review changed in another tab. Refresh the page.')
       if (body.action === 'restart') {
         if (!model.kept || !restart) throw new WorkspaceError('Save a version first.')
-        const next = await restart()
+        let next = await restart()
+        // File watchers can serve the old bundle just after an atomic save.
+        // Every offered restore has a different rendering from model.after.
+        if (model.react && next.model.after === model.after) {
+          next = await restart()
+          if (next.model.after === model.after) {
+            throw new WorkspaceError('The local app still shows the old page. Wait for it to rebuild and try again. Undo is still available.')
+          }
+        }
         next.model.version = model.version + 1
         next.model.canRestart = true
         model = next.model

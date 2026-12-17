@@ -30,7 +30,17 @@ export function safeName(file) {
 }
 
 const sourceName = file => safeName(file) && /\.(css|html?)$/i.test(file)
+const componentName = file => safeName(file) && /\.(tsx|jsx|m?js)$/i.test(file)
 const validText = bytes => bytes.length <= limit && isUtf8(bytes) && !bytes.includes(0)
+
+export function appAddress(value) {
+  const url = typeof value === 'string' && URL.parse(value)
+  if (!url || url.protocol !== 'http:' || url.username || url.password ||
+      !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+    throw new Error('Use an HTTP URL for a trusted local app, such as --url http://localhost:3000.')
+  }
+  return url.href
+}
 
 function treeEntry(row) {
   const match = /^100(?:644|755) blob ([0-9a-f]+) +(\d+)\t(.+)$/.exec(row)
@@ -38,7 +48,7 @@ function treeEntry(row) {
   return { name: match[3], oid: match[1], size: +match[2] }
 }
 
-async function historyOf(root, base, count, files) {
+async function historyOf(root, base, count, files, accepts) {
   const log = await git(root, 'log', '--first-parent', '--no-show-signature', '--no-color',
     '--max-count=' + count, '--format=%H%x00%s%x00%cI', '-z', base, '--')
   const fields = log.toString().split('\0')
@@ -47,7 +57,7 @@ async function historyOf(root, base, count, files) {
   for (let i = 0; i + 2 < fields.length; i += 3) {
     const [revision, subject, date] = fields.slice(i, i + 3)
     async function read(file) {
-      if (!sourceName(file)) return null
+      if (!accepts(file)) return null
       try {
         let entry = files.get(file)
         if (revision !== base) {
@@ -71,12 +81,21 @@ async function historyOf(root, base, count, files) {
   return timeline
 }
 
-export async function project(directory, { page = 'index.html', base = 'HEAD', history = 0 } = {}) {
+export async function project(directory, { page, base = 'HEAD', history = 0, url } = {}) {
   if (!Number.isInteger(history) || history < 0 || history > 100) {
     throw new Error('History must be an integer from 0 to 100.')
   }
   const root = await realpath(directory)
-  if (!safeName(page) || !/\.html?$/i.test(page)) throw new Error('Choose a relative HTML page, such as public/index.html.')
+  const app = url !== undefined
+  if (app) {
+    url = appAddress(url)
+    if (!history || base !== 'HEAD') throw new Error('Use --url for element history without --review or --base.')
+    if (page !== undefined && !componentName(page)) throw new Error('With --url, use --page to select a tracked JSX or TSX component.')
+  } else {
+    page ??= 'index.html'
+    if (componentName(page)) throw new Error('Start your React or Next.js app and add --url http://localhost:3000.')
+    if (!safeName(page) || !/\.html?$/i.test(page)) throw new Error('Choose a relative HTML page, such as public/index.html.')
+  }
   if (!/^[\w][\w./~^-]*$/.test(base)) throw new Error('Choose a Git branch, commit, or HEAD~1.')
   const prefix = (await git(root, 'rev-parse', '--show-prefix')).toString().trim()
   if (prefix) throw new Error('Run from the repository root and use --page for nested pages.')
@@ -87,13 +106,17 @@ export async function project(directory, { page = 'index.html', base = 'HEAD', h
     const entry = treeEntry(row)
     if (entry) files.set(entry.name, entry)
   }
-  if (!files.has(page)) throw new Error(page + ' is missing from the base commit. Set --page to a tracked HTML file.')
-  const changes = (await git(root, 'diff', '--name-only', '--no-ext-diff', '--no-textconv',
+  const components = app && [...files.keys()].filter(name => componentName(name) && (!page || page === name))
+  if (app && !components.length) throw new Error('No matching tracked React files. Check --page or commit the component first.')
+  if (!app && !files.has(page)) throw new Error(page + ' is missing from the base commit. Set --page to a tracked HTML file or use --url http://localhost:3000 for React or Next.js.')
+  const accepts = app ? file => componentName(file) && (!page || page === file) : sourceName
+  const readable = file => accepts(file) || (app && safeName(file) && /\.css$/i.test(file))
+  const changes = app ? [] : (await git(root, 'diff', '--name-only', '--no-ext-diff', '--no-textconv',
     '--no-renames', '--diff-filter=M', '-z', revision, '--')).toString().split('\0').filter(Boolean)
   const snapshots = new Map()
   async function snapshot(file) {
     const old = files.get(file)
-    if (!old || !sourceName(file)) return null
+    if (!old || !readable(file)) return null
     if (old.size > limit) throw new Error('Keep source files below 1 MiB.')
     let at = root
     let info
@@ -104,6 +127,10 @@ export async function project(directory, { page = 'index.html', base = 'HEAD', h
     }
     if (!info.isFile() || info.size > limit) throw new Error('Only regular source files up to 1 MiB are supported.')
     const b = await readFile(at)
+    if (app) {
+      if (!validText(b)) return null
+      return { after: b.toString(), original: capture(b, info) }
+    }
     const a = await git(root, 'cat-file', 'blob', old.oid)
     if (!validText(a) || !validText(b)) throw new Error(file + ' must be UTF-8 text.')
     const before = a.toString()
@@ -131,12 +158,13 @@ export async function project(directory, { page = 'index.html', base = 'HEAD', h
     if (!cache.has(file)) cache.set(file, git(root, 'cat-file', 'blob', entry.oid))
     return cache.get(file)
   }
-  const writer = await workspace(root, revision, originals, git)
+  const writer = app ? undefined : await workspace(root, revision, originals, git)
   const source = { name: basename(root), revision, page, edits, skipped, asset, writer }
   if (!history) return source
-  const timeline = await historyOf(root, revision, history, files)
+  if (app) Object.assign(source, { url, components, styles: [...files.keys()].filter(f => /\.css$/i.test(f)) })
+  const timeline = await historyOf(root, revision, history, files, accepts)
   async function working(file) {
-    if (!sourceName(file) || !files.has(file)) return null
+    if (!readable(file) || !files.has(file)) return null
     if (!snapshots.has(file)) snapshots.set(file, snapshot(file).catch(() => null))
     return (await snapshots.get(file))?.after ?? null
   }
@@ -144,7 +172,7 @@ export async function project(directory, { page = 'index.html', base = 'HEAD', h
     const selected = new Map()
     for (const name of names) {
       const record = await snapshots.get(name)
-      if (!record) throw new Error('Only reviewed working files can be saved.')
+      if (!record || !accepts(name)) throw new Error('Only reviewed working files can be saved.')
       selected.set(name, record.original)
     }
     if (!selected.size) throw new Error('Choose a reviewed working file.')

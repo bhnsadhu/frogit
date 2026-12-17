@@ -58,7 +58,7 @@ function inspectPage() {
   return targets
 }
 
-export async function historyReview(browser, source, { width = 1200, height = 800 } = {}) {
+async function staticPage(browser, source, { width, height }) {
   const { page, timeline } = source
   const html = await source.working(page)
   if (html === null) throw new Error('Choose a tracked, readable HTML page.')
@@ -71,11 +71,6 @@ export async function historyReview(browser, source, { width = 1200, height = 80
   } }, { width, height })
   let elements
   const now = await view.draw(current, async tab => { elements = await tab.evaluate(inspectPage) })
-  const targets = elements.map(({ name, key, box }) => ({
-    name, tag: key.tag, box, identifier: key.id || key.classes[0],
-  }))
-  const model = { name: source.name, page, revision: source.revision, width, height, targets,
-    after: image(now), commits: timeline.length, blocked: view.blocked.size, version: 0 }
   const snapshots = new Map()
   async function past(entry) {
     if (snapshots.has(entry.revision)) return snapshots.get(entry.revision)
@@ -88,24 +83,12 @@ export async function historyReview(browser, source, { width = 1200, height = 80
     snapshots.set(entry.revision, result)
     return result
   }
-  let last, saved
-  async function versions(target) {
-    if (!elements[target]) throw new WorkspaceError('Select a visible element.')
-    if (last?.target === target) return last.response
-    const { selectors, key, box } = elements[target]
-    const choices = new Map()
-    const items = [{ title: 'Current', box, image: null }]
-    const visual = new Set([hash(now)])
-    const seen = new Set()
-    for (const entry of timeline) {
-      const previous = await past(entry)
-      if (!previous.has(page)) continue
-      const result = restoreElement({ current, previous, page, selectors, key })
-      const files = new Map([...result].filter(([file, text]) => current.get(file) !== text))
-      if (!files.size) continue
-      const id = hash(JSON.stringify([...files]))
-      if (seen.has(id)) continue
-      seen.add(id)
+  async function candidate({ selectors, key }, entry) {
+    const previous = await past(entry)
+    if (!previous.has(page)) return
+    const result = restoreElement({ current, previous, page, selectors, key })
+    const files = new Map([...result].filter(([file, text]) => current.get(file) !== text))
+    async function preview() {
       let bounds
       const png = await view.draw(result, async tab => {
         bounds = await tab.evaluate(({ tag, index }) => {
@@ -113,6 +96,42 @@ export async function historyReview(browser, source, { width = 1200, height = 80
           return rect && { x: rect.x, y: rect.y, w: rect.width, h: rect.height }
         }, key)
       })
+      return { png, bounds }
+    }
+    return { files, preview }
+  }
+  const targets = elements.map(({ name, key, box }) => ({
+    name, tag: key.tag, box, identifier: key.id || key.classes[0],
+  }))
+  return { now, current, elements, targets, candidate, page, blocked: view.blocked.size }
+}
+
+// Both renderers propose source edits. Only the server keeps the actual files,
+// and both paths use the same patch, backup, concurrency and Undo checks.
+export async function historyReview(browser, source, { width = 1200, height = 800 } = {}) {
+  const { timeline } = source
+  const prepare = source.url ? (await import('./react.js')).reactPage : staticPage
+  const { now, current, elements, targets, candidate, page, blocked } = await prepare(browser, source, { width, height })
+  const model = { name: source.name, page, revision: source.revision, width, height, targets,
+    after: image(now), commits: timeline.length, blocked, version: 0 }
+  if (source.url) model.react = true
+  let last, saved
+  async function versions(target) {
+    if (!elements[target]) throw new WorkspaceError('Select a visible element.')
+    if (last?.target === target) return last.response
+    const { box } = elements[target]
+    const choices = new Map()
+    const items = [{ title: 'Current', box, image: null }]
+    const visual = new Set([hash(now)])
+    const seen = new Set()
+    for (const entry of timeline) {
+      const change = await candidate(elements[target], entry)
+      if (!change?.files.size) continue
+      const { files, preview } = change
+      const id = hash(JSON.stringify([...files]))
+      if (seen.has(id)) continue
+      seen.add(id)
+      const { png, bounds } = await preview()
       const signature = hash(png)
       if (visual.has(signature) || !bounds || !bounds.w || !bounds.h) continue
       visual.add(signature)

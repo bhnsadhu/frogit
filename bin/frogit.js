@@ -17,19 +17,26 @@ Frogit restores matching styles and simple text, leaving other edits
 in place. Undo works in the running session. Backups stay in your
 local Git directory. The Learnathon demo changes only the preview.
 
-Use tracked static HTML and CSS. For edits in progress, pause other
-writers before saving. Staged files stay read-only.
+Start a trusted React or Next.js app and pass its local route with
+--url. Frogit runs the current app in a fresh browser, then previews
+literal JSX classes (including Tailwind), inline styles and text.
+Without --url, Frogit reads tracked HTML and CSS with scripts off.
+Pause other writers before saving. Staged files stay read-only.
 
   --history <count>   Search 1–100 first-parent commits (default 20)
-  --review            Pick which uncommitted edits to keep instead
+  --review            Pick which pending HTML and CSS edits to keep
   --base <revision>   Compare with this Git revision (default HEAD)
-  --page <file>       HTML file relative to the root (default index.html)
+  --url <url>         Local HTTP route of your running React or Next.js app
+  --page <file>       HTML file (default index.html) or, with --url, an
+                      optional JSX/TSX file to narrow the search
   --width <pixels>    Viewport width (default 1200)
   --height <pixels>   Viewport height (default 800)
   --no-open           Print the private URL without opening a browser tab
   -h, --help          Show this help
   -v, --version       Print the installed version
 
+  frogit --url http://localhost:3000
+  frogit --url http://localhost:5173/shop --page src/Nav.tsx
   frogit --review --base HEAD~1 --page public/index.html
   frogit ./shop --width 390 --height 844 --no-open`
 
@@ -62,6 +69,7 @@ async function main() {
       history: { type: 'string' },
       base: { type: 'string' },
       page: { type: 'string' },
+      url: { type: 'string' },
       width: { type: 'string' },
       height: { type: 'string' },
     },
@@ -71,8 +79,8 @@ async function main() {
   if (positionals.length > 1) throw new Error('Pass one repository directory or run frogit demo.')
   const [directory = '.'] = positionals
   const demo = directory === 'demo'
-  if (demo && (values.base !== undefined || values.page !== undefined)) {
-    throw new Error('The demo uses a built-in page and base. Omit --page and --base.')
+  if (demo && (values.base !== undefined || values.page !== undefined || values.url !== undefined)) {
+    throw new Error('The demo uses a built-in page and base. Omit --page, --url and --base.')
   }
   const width = values.width ?? (demo ? '1080' : '1200')
   const height = values.height ?? (demo ? '680' : '800')
@@ -85,9 +93,11 @@ async function main() {
   const history = values.history ?? '20'
   if (!/^\d+$/.test(history) || +history < 1 || +history > 100) throw new Error('Choose a history size from 1 to 100.')
   const reviewing = values.review || values.base !== undefined
+  if (reviewing && values.url !== undefined) throw new Error('Use --url without --review or --base.')
+  const options = { base: values.base, page: values.page, url: values.url, history: reviewing ? 0 : +history }
   const practice = demo && !reviewing
   const source = practice ? JSON.parse(await readFile(new URL('../examples/learnathon/versions.json', import.meta.url))) :
-    demo ? await example() : await project(directory, { base: values.base, page: values.page, history: reviewing ? 0 : +history })
+    demo ? await example() : await project(directory, options)
   const { launch } = await import('../src/render.js')
   const { review } = await import('../src/review.js')
   const { historyReview } = await import('../src/history.js')
@@ -105,7 +115,8 @@ async function main() {
 
   try {
     if (!practice) {
-      console.error('Rendering ' + source.page + ' at ' + width + ' × ' + height + '…')
+      const label = source.url ? 'your local app with scripts enabled' : source.page
+      console.error('Rendering ' + label + ' at ' + width + ' × ' + height + '…')
       browser = await launch()
     }
     if (stopped) return
@@ -121,7 +132,7 @@ async function main() {
     if (!practice && !reviewing) {
       result.model.canRestart = true
       result.restart = async () => historyReview(browser,
-        await project(directory, { page: values.page, history: +history }), { width: +width, height: +height })
+        await project(directory, options), { width: +width, height: +height })
     }
     session = await serve({ ...result, onClose: closeBrowser })
     if (stopped) return await session.close()
