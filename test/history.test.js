@@ -112,9 +112,17 @@ test('a clean checkout supports restore and undo via the private API with versio
   const { versions } = await post({ action: 'versions', target })
   assert.equal(versions[1].revision, old)
   const restore = { action: 'restore', target, choice: versions[1].id, version: model.version }
+  const diff = { ...restore, action: 'diff' }
+  await post({ ...diff, choice: '0'.repeat(64) }, 409)
+  await post({ ...diff, path: 'index.html' }, 400)
+  const { patch } = await post(diff)
+  assert.match(patch, /diff --git a\/store\.css b\/store\.css/)
+  assert.match(patch, /\+#buy \{ background: red \}/)
+  assert.doesNotMatch(patch, /index\.html/)
   await post({ ...restore, choice: '0'.repeat(64) }, 409)
   await check(html('Buy'), css('green'))
   const saved = await post(restore)
+  await post(diff, 409)
   assert.equal(saved.kept.choice, restore.choice)
   await post({ action: 'undo', version: model.version }, 409)
   await check(html('Buy'), css('red'))

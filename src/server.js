@@ -63,7 +63,8 @@ async function readAction(req, model) {
     if (keys === 2 && versioned && action === 'restart' && model.canRestart) return body
     if (!Number.isInteger(target) || target < 0 || target >= model.targets.length) return null
     if (keys === 2 && action === 'versions') return body
-    if (keys === 4 && versioned && action === 'restore' && typeof choice === 'string' && /^[a-f0-9]{64}$/.test(choice)) return body
+    if (keys === 4 && versioned && (action === 'restore' || action === 'diff') &&
+        typeof choice === 'string' && /^[a-f0-9]{64}$/.test(choice)) return body
     return null
   }
   const count = model.changes.length
@@ -76,7 +77,7 @@ async function readAction(req, model) {
   return null
 }
 
-export async function serve({ model, preview, keep, versions, restore, undo, restart, idleMs = 30 * 60_000, onClose }) {
+export async function serve({ model, preview, keep, versions, diff, restore, undo, restart, idleMs = 30 * 60_000, onClose }) {
   const token = randomBytes(32).toString('hex')
   const bearer = Buffer.from('Bearer ' + token)
   let host, closing, timer
@@ -129,6 +130,7 @@ export async function serve({ model, preview, keep, versions, restore, undo, res
     if (!body) return fail(res, 400, 'Invalid request.')
     const writing = ['keep', 'restore', 'undo'].includes(body.action)
     if (body.action === 'versions' && !versions) return fail(res, 400, 'Use the sample versions.')
+    if (body.action === 'diff' && !diff) return fail(res, 400, 'No file changes available.')
     if (writing && (!(keep || restore) || !undo)) return fail(res, 400, 'This review is read-only.')
 
     // The browser and scratch files belong to one preview at a time. Keep
@@ -156,10 +158,12 @@ export async function serve({ model, preview, keep, versions, restore, undo, res
         next.model.canRestart = true
         model = next.model
         versions = next.versions
+        diff = next.diff
         restore = next.restore
         undo = next.undo
         return { version: model.version }
       }
+      if (body.action === 'diff') return diff(body.target, body.choice)
       if (body.action === 'restore') return restore(body.target, body.choice)
       return body.action === 'keep' ? keep(body.ids) : undo()
     })

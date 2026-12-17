@@ -1,6 +1,6 @@
 // The preview is a screenshot. The controls above it use the element bounds
 // measured by Chromium, so clicking a link in a project never navigates away.
-export async function showHistory({ model, api, landing, el, modal, catchEdit }) {
+export async function showHistory({ model, api, landing, el, modal, catchEdit, patchView }) {
   const $ = selector => document.querySelector(selector)
   const sample = model.revision === 'sample'
   const { width, height, targets } = model
@@ -25,6 +25,8 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
   status.setAttribute('role', 'status')
   const restore = el('button', 'primary', 'Use this version')
   restore.id = 'restore'
+  const inspect = el('button', 'minor', 'View changes')
+  inspect.hidden = true
   const undo = el('button', 'primary', 'Undo')
   undo.id = 'undo'
   const backup = el('button', 'minor', 'Show backup location')
@@ -32,7 +34,7 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
   const restart = el('button', 'minor', 'Pick another element')
   restart.id = 'another'
   restart.title = 'Start a fresh review with your saved files. The backup stays on disk.'
-  actions.append(status, restore, undo, backup, restart)
+  actions.append(status, restore, inspect, undo, backup, restart)
   aside.replaceChildren(header, list, actions)
   $('.tabs').replaceWith(state)
   workspace.classList.add('history')
@@ -118,6 +120,8 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
     const kept = Boolean(model.kept)
     restore.hidden = kept
     restore.disabled = writing || !choice
+    inspect.hidden = sample || kept || !choice
+    inspect.disabled = writing
     undo.hidden = !kept
     undo.disabled = writing
     backup.hidden = !model.kept?.backup
@@ -225,6 +229,20 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
     }
   }
   restore.onclick = () => save(false)
+  inspect.onclick = async () => {
+    if (writing || model.kept || !choice || sample) return
+    writing = true
+    lock()
+    try {
+      const { patch } = await api({ action: 'diff', target: active, choice: versions[choice].id, version: model.version })
+      modal('Changes to save', patchView(patch))
+    } catch (error) {
+      failed(error)
+    } finally {
+      writing = false
+      lock()
+    }
+  }
   undo.onclick = () => save(true)
   restart.onclick = async () => {
     writing = true

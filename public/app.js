@@ -376,12 +376,17 @@ async function update() {
   }
 }
 
-$('#view').onclick = () => {
+function patchView(patch) {
   const code = el('pre', 'diff')
-  for (const line of result.patch.trimEnd().split('\n')) {
+  for (const line of patch.trimEnd().split('\n')) {
     const kind = line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : ''
     code.append(el('span', kind, line || ' '))
   }
+  return code
+}
+
+$('#view').onclick = () => {
+  const code = patchView(result.patch)
   const note = demo ? 'Apply this patch from the root of a clean Frogit checkout.' :
     'Use a clean checkout of ' + model.revision.slice(0, 12) + '. Use Keep selected in a writable review to save directly.'
   const example = landing ? 'learnathon' : 'shop'
@@ -447,7 +452,7 @@ async function init() {
   }
   if (model.targets) {
     const { showHistory } = await import('./versions.js')
-    return showHistory({ model, api, landing, el, modal, catchEdit })
+    return showHistory({ model, api, landing, el, modal, catchEdit, patchView })
   }
   demo = model.revision === 'sample'
   $('#story').hidden = !demo

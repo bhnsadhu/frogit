@@ -144,14 +144,21 @@ export async function historyReview(browser, source, { width = 1200, height = 80
     last = { target, choices, response }
     return response
   }
-  async function restore(target, choice) {
+  function selection(target, choice) {
     if (saved) throw new WorkspaceError('Undo the previous save before restoring another version.')
     if (last?.target !== target || !last.choices.has(choice)) {
       throw new WorkspaceError('Open the versions for this element again before saving.')
     }
     const files = last.choices.get(choice)
     const base = new Map([...files.keys()].map(name => [name, { before: current.get(name) }]))
-    await verify(base, files, patchFor(base, files))
+    return { base, files, patch: patchFor(base, files) }
+  }
+  function diff(target, choice) {
+    return { patch: selection(target, choice).patch }
+  }
+  async function restore(target, choice) {
+    const { base, files, patch } = selection(target, choice)
+    await verify(base, files, patch)
     const writer = await source.writerFor(files.keys(), targets[target].file)
     if (writer.reason) throw new WorkspaceError(writer.reason)
     const backup = await writer.keep(files)
@@ -166,5 +173,5 @@ export async function historyReview(browser, source, { width = 1200, height = 80
     model.kept = null
     return { kept: null, version: ++model.version }
   }
-  return { model, versions, restore, undo }
+  return { model, versions, diff, restore, undo }
 }
