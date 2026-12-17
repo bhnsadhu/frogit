@@ -99,7 +99,7 @@
           <p>Your coding agent redid the page. The layout is better, but you miss yesterday’s button. Here’s how to get it back.</p>
         </div>
         <ol class="steps">
-          <li class="reveal"><div><h3>Run Frogit in your repo.</h3><p>Run this in your project after your agent finishes. Frogit opens the current page on your computer. Your code stays local.</p></div>
+          <li class="reveal"><div><h3>Run Frogit in your repo.</h3><p>For React or Next.js, start your dev server and add <code>--url http://localhost:3000</code> with your actual port and route. For static HTML, run the command as shown.</p></div>
             <button class="copy" data-copy="npx github:bhnsadhu/frogit" aria-label="Copy command to run locally"><code>npx github:bhnsadhu/frogit</code><!--copy--></button>
           </li>
           <li class="reveal"><div><h3>Click the button.</h3><p>Pick an element on the page. Frogit checks the last 20 Git commits for matching styles and text. Click any thumbnail to preview it in place.</p></div>
@@ -109,14 +109,21 @@
             <div class="delta" aria-label="The chosen background color change"><code>− background: #acfa52;</code><code>+ background: #ff6208;</code></div>
           </li>
         </ol>
-        <p class="support">Works with static HTML and CSS. Page scripts stay off. Requires Git, Node.js 22.14+ and Chrome or Edge.</p>
+        <p class="support">Works with React, Next.js, Tailwind and static HTML. Requires Git, Node.js 22.14+ and Chrome or Edge.</p>
+        <details>
+          <summary>How do I use Frogit with React or Next.js?</summary>
+          <p>Start your trusted app locally. Open a second terminal at the Git root and point Frogit at the page you want to change.</p>
+          <pre>npx github:bhnsadhu/frogit --url http://localhost:3000</pre>
+          <p>Frogit runs the current app once in a fresh browser. It previews earlier JSX and TSX on a frozen copy of the page. Add <code>--page src/Nav.tsx</code> to focus on a single tracked component.</p>
+          <p>Frogit can bring back literal Tailwind classes, inline styles and plain labels. Computed styles and repeated elements may be skipped. Saving affects every use of the edited component.</p>
+        </details>
         <details>
           <summary>Which versions can I get back?</summary>
           <p>Frogit compares the current files with commits on your branch. It groups identical looks. It can’t recover changes that were overwritten before a commit.</p>
-          <p>It works best with a stable class or ID and a matching CSS rule that targets just that element on the page. Shared styles, renamed selectors and script-rendered components can be missing. A rule may also be used on other pages.</p>
+          <p>Static HTML pages load with scripts off. A stable ID and a CSS rule that matches just one element give the best results. Check other pages that use the same stylesheet before committing.</p>
           <p>For a longer history or a different page, run this from your project root.</p>
           <pre>npx github:bhnsadhu/frogit --history 50 --page public/index.html</pre>
-          <p>To pick from a group of uncommitted edits instead, add <code>--review</code>. Staged files are protected from direct saves.</p>
+          <p>To choose which pending HTML and CSS edits to keep, add <code>--review</code>. Staged files are protected from direct saves.</p>
         </details>
         <button id="how" class="go">Run locally</button>
       </div>

@@ -46,7 +46,8 @@ test('the standalone mobile demo previews and downloads every patch offline with
     value: { writeText: async value => { window.copied = value } },
   }))
   await button('Run locally').click()
-  for (const command of ['npx github:bhnsadhu/frogit', 'npx github:bhnsadhu/frogit demo']) {
+  for (const command of ['npx github:bhnsadhu/frogit', 'npx github:bhnsadhu/frogit demo',
+    'npx github:bhnsadhu/frogit --url http://localhost:3000']) {
     await button('Copy ' + command).click()
     assert.equal(await page.evaluate(() => window.copied), command)
   }

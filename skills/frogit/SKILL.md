@@ -1,13 +1,21 @@
 ---
 name: frogit
-description: Open a visual picker for older versions of a button, heading, card or other element in tracked static HTML and CSS. Use when someone asks to see or restore a previous design of a single element while keeping the rest of the page. For ordinary redesigns or whole-project rollbacks, follow the project workflow.
+description: Open a visual picker for older designs of a button, heading, card or other element in React, Next.js, Tailwind or static HTML and CSS. Use when someone asks to compare or restore a single element from Git while keeping the rest of the page. For ordinary redesigns or whole-project rollbacks, follow the project workflow.
 ---
 
 # Frogit
 
-Start at the Git root of the requested frontend. Identify its tracked HTML entry point and linked CSS. If it depends on client-side rendering, explain that Frogit needs tracked static markup and matching CSS. An export only has the history actually committed for those files.
+Start at the Git root of a trusted frontend. Use Git, Node.js 22.14 or newer, and installed Chrome or Edge. Prefer the project's own checkout of the Frogit CLI if available.
 
-For a trusted project, use Git, Node.js 22.14 or newer and installed Chrome or Edge. Use the project's own checkout of the Frogit CLI if available. Otherwise run the public command below with the relevant relative entry path.
+For **React or Next.js**, identify the requested route. Reuse its running dev server or start the project's usual local dev command, then pass the actual loopback HTTP URL. A Vite app might use port 5173.
+
+```sh
+npx github:bhnsadhu/frogit --url http://localhost:3000
+```
+
+The current app runs in a fresh browser. Signed-in routes, remote assets and data that require a POST may be missing. Use a local page you can inspect without credentials. Frogit matches rendered elements to tracked JSX or TSX. Check the displayed file and line. Add `--page src/Nav.tsx` to narrow the search to the actual file defining the element. Restores can change literal classes including Tailwind, literal inline styles and plain text. Computed classes, spreads and duplicated instances can prevent a match. Verify the result in the running app and check other uses of a shared component.
+
+For **static HTML and CSS**, pass the tracked entry path relative to the Git root. This mode keeps page scripts off.
 
 ```sh
 npx github:bhnsadhu/frogit --page index.html
@@ -19,4 +27,4 @@ The viewer opens locally. Keep the command running for the review. With `--no-op
 - If the user asked to compare options, leave the choice to them. If they specified the exact version to restore, verify the preview and choose **Use this version**. Check for effects on other pages sharing the same rule. Avoid concurrent edits. Leave staging untouched.
 - **Undo** restores the previous files in that running session. **Show backup location** identifies the saved copies in the local Git directory. After a save, check the diff for unrelated changes and report what actually changed.
 - If a suitable version is missing, say why if known. A shared or renamed selector may be impossible to isolate. Git cannot recover an unsaved intermediate design that it never recorded.
-- Reserve `--review` for users who want to choose which pending edits to keep. In that mode unchecked edits across all reviewed files are set aside when saving.
+- Reserve `--review` for users who want to choose which pending HTML and CSS edits to keep. In that mode unchecked edits across all reviewed files are set aside when saving. It cannot be combined with `--url`.
