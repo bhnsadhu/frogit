@@ -1,143 +1,145 @@
 # Frogit
 
-**Click a button on your current page, see how it looked in earlier commits and bring back the version you liked.**
+**A visual Git history for frontend developers. Pick one element, preview a past design and review the exact lines that would change.**
 
-**[Try it → frogit.bhanusadhu.com](https://frogit.bhanusadhu.com)** · The sample runs in your browser. You can try every option without connecting a repository.
+**[Try it → frogit.bhanusadhu.com](https://frogit.bhanusadhu.com/#demo)** · Edit the home screen of a sample running app in your browser.
 
-![In the local viewer, a developer previews a round orange Get tickets button beside three alternatives. The viewer identifies the TSX component and the CSS Module that will change.](docs/screenshots/restore.png)
+![A developer tries different Start run buttons on the Pace home screen, applies coral, undoes it, then selects the workout from the phone and the distance chart from the CSS.](docs/screenshots/demo.gif)
 
 ## The problem
 
-Your new checkout fixes the payment flow. Somewhere along the way, the ticket button lost its rounded corners and changed color. You remember the orange version, but which commit had it?
+You just shipped a new weekly distance chart. The same redesign also changed the most important button in the app. In a design review someone asks, “Can we see the previous Start run button with this chart?”
 
-Git can show every line that changed in the checkout. Frogit lets you start with the button and see what each candidate would look like **on the page you have today**.
+Checking out the old revision would bring back the old chart too. You need a way to try the button in isolation and see what it would take to keep it.
 
 ## How it works
 
-1. **Open a page.** Start your trusted local app and run `npx github:bhnsadhu/frogit --url http://localhost:3000` from its Git root. Substitute your own port and route. For a tracked static page, use `npx github:bhnsadhu/frogit --page index.html`.
-2. **Pick the element.** Click the preview or use the element list. Check the component name and line. Frogit searches the latest 20 first-parent commits by default.
-3. **Compare the options.** Each thumbnail shows a distinct result. Select one to see how the element fits with the rest of the current page.
-4. **Read the diff.** Open **View changes**. In the example above, the button lives in `Festival.tsx`, but both edits belong in `Festival.module.css`. Only the background and corner radius change.
-5. **Save and check.** Choose **Use this version**, let your app rebuild and check the result. **Undo** is available for that save in the running session. **Show backup location** reveals the original files.
+1. **Start with the current screen.** The [Pace example](examples/pace) has a phone preview, a stylesheet and a list of designs. Choose the button on the phone or select `.start-run` in `Home.css`.
+2. **Try Coral.** The corner radius drops from 36 to 14 pixels. Both the fill and the label color change. The mileage chart and illustrated workout stay in place.
+3. **Choose View changes.** Read the three changed lines. **Use this version** applies the design in the sample. **Undo** brings back the lime button.
+4. **Try your own project.** The local viewer reads Git history, shows the source of a matched element and lets you inspect the proposed patch. Saving writes to your working tree and creates a local backup.
 
-![In the Learnathon sample, the Browse button cycles through designs, applies a choice and returns to the original.](docs/screenshots/demo.gif)
+On a narrow screen, tap **Show code** below the choices. The public demo ships with fixed examples and never needs access to your files.
+
+![A local Frogit session finds Get tickets in a festival app’s TSX file and shows that the selected design will update a CSS Module.](docs/screenshots/restore.png)
 
 ## Product decisions
 
 | Decision | Trade-off |
 | --- | --- |
-| Show the old element in the current layout | You can judge the change beside today's content. A deleted global style or font can leave it looking different from the old site. |
-| Require a unique source match | Repeated cards and ambiguous expressions can disappear from the list. This avoids picking a sibling by position after a reorder. |
-| Read the main line of history | Merge commits appear once. An experiment that lived only on a side branch can be absent. |
-| Group results by rendered pixels | Renaming a color without changing it produces one thumbnail. Two designs may also look identical until you change the viewport. |
-| Keep a local backup and leave staging alone | Staged target files and edits made since the preview can block a save. The working tree stays under the developer's control. |
+| Start with the rendered app | A developer can point to the desired change without knowing the file. Offscreen controls need a different route or viewport. |
+| Replay edits on a frozen screen | A preview keeps the surrounding interface in view. It cannot tell you how a new interaction will behave at runtime. |
+| Collapse visually identical choices | Four commits with one appearance can share a thumbnail. A difference at another breakpoint can be invisible here. |
+| Skip uncertain source matches | Several cards can share a class, component or label. A shorter list is preferable to writing the wrong rule. |
+| Make the diff available before saving | Reviewing a shared selector takes an extra click and can reveal effects beyond the selected page. |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  subgraph input["Current page"]
+  subgraph identify["Identify"]
     direction LR
-    a["Local route or HTML"] --> b["Chromium snapshot"] --> c["Element picker"]
+    route["Running app or static page"] --> snapshot["Capture visible elements"] --> target["Choose one"]
   end
-  subgraph history["Git history"]
+  subgraph replay["Compare"]
     direction LR
-    d["Read tracked files"] --> e["Match source ranges"] --> f["Render distinct previews"]
+    commits["First-parent commits"] --> edit["Propose a source edit"] --> pixels["Group equal renders"]
   end
-  subgraph save["Local save"]
+  subgraph apply["Restore"]
     direction LR
-    g["Inspect diff"] --> h["Check files and patch"] --> i["Back up and write"]
-    i -. "Undo" .-> j["Restore original bytes"]
+    choice["Selected preview"] --> check["Inspect and verify diff"] --> backup["Save backup"] --> write["Update files"]
   end
-  input --> history --> save
+  identify --> replay --> apply
 ```
 
-The CLI runs the viewer on a private loopback address. Git supplies the earlier source. Chromium renders the comparisons locally. The public site serves a prerecorded set of sample designs.
+A Node.js process serves the private viewer on loopback. Chromium captures the app and draws previews with page scripts disabled. The [public demo build](scripts/site.js) packages its own screenshots, changed pixels and patches as static assets.
 
 ## Hard problems
 
-**Which literal actually produced that button?** A helper such as `cn("base", busy ? "muted" : "bright")` can contain styles for several states. Replacing the expression could change the busy state as well. The [class matcher](src/jsx-classes.js) enumerates literal outcomes, checks the condition structure across commits and edits only the spans behind a unique rendered match. The [stress fixture](scripts/stress.js) includes two branches with identical output. Neither branch is offered for editing.
+**Finding the source behind a tap.** A CSS Module can give the same button a new generated class after a single edit. The [module matcher](src/css-modules.js) follows a relative import and checks the rendered rule against the source. In the festival example, selecting a TSX button produced a change to **one stylesheet** and left the handler alone.
 
-**Where does an old utility fit in the cascade?** One desktop heading previewed at **34 px** and rebuilt at **60 px**. Appending a missing base class after an existing responsive rule reversed their order. [The preview renderer](src/react.js) now compiles the selected utilities together and scopes them to the chosen node. The [regression test](test/react.test.js) checks both viewport sizes.
+**Preserving responsive styles.** In a test app, an old base utility overrode the desktop breakpoint in the preview. The resulting heading measured **34 px** before saving and **60 px** after rebuilding. [Compiling the selected utilities together](src/react.js) restored their order. [Mobile and desktop tests](test/react.test.js) now check the same conditional expression at both widths.
 
-**Did the page change or did the browser paint it differently?** First-pass captures matched **29 of 36** saved Next.js views. A development rebuild could be stale, a transition could report an intermediate rectangle, and an image could still be decoding. [Capture code](src/app-snapshot.js) now waits for images and suppresses transitions. [Chromium runs with software rendering](src/render.js). With the test waiting for each rebuild, **36 of 36** matched.
+**Comparing screenshots reliably.** Image decoding, transitions and development builds can finish at different times. The first comparison matched **29 of 36** full views. Waiting for rebuilds, [decoding images](src/render.js) and [suppressing transitions](src/app-snapshot.js) brought the repeat run to **36 of 36**.
 
-**Can a save protect other edits?** Frogit [checks the patch](src/project.js) against a separate copy of the reviewed files. The [writer](src/workspace.js) rechecks the working tree, verifies backups and prepares replacements before renaming them. [Rollback tests](test/rollback.test.js) cover failures partway through a multi-file change.
+**Keeping the editor and the phone in agreement.** The [sample generator](scripts/versions.js) replaces one rule in the original stylesheet, verifies a patch against that file and renders the result. For **all nine alternatives**, [pixel and patch tests](test/demo-versions.test.js) check that the other selectable regions stay intact and that applying the patch reproduces the intended CSS.
 
 ## Results
 
-| Check | Observed result |
+| Exercise | What passed |
 | --- | --- |
-| Automated suite | **97 tests** passed on both Node.js 22.14 and 24.16. Coverage includes source matching, browser interaction, stale edits, rollback and Undo. |
-| Synthetic repository | **27 of 27** expected matches and **0** extra matches across 100 commits, 256 JSX and TSX files and 1,000 repeated rows. |
-| Two Next.js apps | **36 of 36** full previews matched the pages after save. The selected class, bounds, diff, backup, index and Undo also passed. |
-| Vite app | **7 of 7** previews matched after saving stylesheet changes. Undo recovered the original working tree. |
-| Packaged CLI | A clean install opened a React route, showed the CSS Module diff, saved the selected style and undid it after a viewer reload. |
+| Automated tests | **98** passed, covering matching, rendering, patch application, stale files, browser controls and recovery. |
+| Pace demo | **3** editable elements, each with a current design and **3** alternatives. All nine previews, source changes, saves and reversals worked on the hosted demo and an installed CLI. |
+| Large synthetic history | **27** expected source locations found with **0** unexpected matches among 256 component files and 1,000 repeated rows. |
+| Local app checks | **43** preview images matched the saved views across two Next.js projects and one Vite project. |
 
-[See the test conditions, route counts and reproduction steps](docs/verification.md). These checks measure known examples. The real apps have no complete list of recoverable elements, so the results cannot tell us how often Frogit will find an arbitrary design.
+[Restore test breakdown and reproduction guide](docs/verification.md) · [Browser checks for the public and local demos](test/landing.test.js)
+
+The fixture defines which elements should match. The app checks measure the accuracy of offered choices. They leave open how many useful earlier designs the matcher missed.
 
 ## How it was built
 
-1. **Verify a partial edit.** The first tool separated pending HTML and CSS changes and tested a selected patch in a disposable folder.
-2. **Connect pixels to source.** Rendering isolated edits made it possible to pick visible changes, including overlapping ones.
-3. **Make saves reversible.** Local backups, stale-file checks and Undo allowed the viewer to write a reviewed selection.
-4. **Search backward.** The picker began reading Git history and collapsing commits with identical visual results.
-5. **Follow component styles.** A frozen local route connected React and Next.js output to JSX, Tailwind utilities, conditional literals and separate stylesheets.
+1. **Choose pending edits.** A static page and a working diff provided a way to test partial patches without changing the user's checkout.
+2. **Add recovery.** File checks, backup verification and rollback made direct saves possible.
+3. **Go back through Git.** Matching one element across revisions opened the same workflow to committed designs.
+4. **Capture running apps.** Component matching added JSX, TSX, conditional class expressions, Tailwind and CSS Modules.
+5. **Expose the source in the demo.** The Pace home screen pairs a mobile layout with the CSS rule under review.
 
 ## Tech stack
 
 | Layer | Technology |
 | --- | --- |
-| Local CLI and viewer | Node.js, Git, native browser JavaScript |
-| Source analysis | Babel parser, parse5, PostCSS |
-| Preview | Playwright Core, Chromium, Tailwind CSS 4 |
-| File verification | Unified diffs, Git apply checks, Node.js filesystem APIs |
-| Tests | Node.js test runner, pngjs, disposable Git repositories |
-| Public demo | Static HTML, CSS and JavaScript on Vercel |
+| Project and history | Git, Node.js |
+| Source parsing | Babel parser, PostCSS, parse5 |
+| Preview and comparison | Playwright Core, Chromium, Tailwind CSS, pngjs |
+| Web interface | HTML, CSS, JavaScript and Canvas |
+| Delivery | Node.js package installed from GitHub and a static Vercel site |
 
 ## Run it locally
 
-Install Git, Node.js 22.14 or newer and Chrome or Edge. To work on Frogit itself, run these commands from a clone of this repository.
+You need Git, Node.js 22.14 or later, and Chrome or Edge. Only point the viewer at a trusted local app. The initial visit executes the current app in a fresh browser context.
 
 ```bash
-# Install the locked dependencies
+# Explore Pace from any directory. Stop the viewer with Ctrl+C.
+npx github:bhnsadhu/frogit demo
+
+# From your Git root, inspect an already running app at its own URL.
+npx github:bhnsadhu/frogit --url http://localhost:3000
+
+# For a tracked static page, choose a path and search up to 100 commits.
+npx github:bhnsadhu/frogit --page public/index.html --history 100
+
+# From a Frogit checkout, install dependencies and run the checks.
 npm ci --ignore-scripts
-
-# Open the interactive sample, then stop it with Ctrl+C
-npm run demo
-
-# Run the automated tests and the large-history exercise
 npm test
 npm run stress
 
-# Build the static site into dist
+# After editing Pace, regenerate the previews and build the public site.
+npm run versions
 npm run build
-
-# Inspect another local checkout with its app already running
-node bin/frogit.js /path/to/repo --url http://localhost:5173/shop --history 100
 ```
 
-No API key is required. Set `FROGIT_CHROME` to a Chromium executable if browser discovery fails. The public deployment uses the static output of `npm run build`.
+Set `FROGIT_CHROME` if your Chromium executable is in a custom location. The demo needs no account or environment secrets. Vercel serves the built `dist` directory.
 
-For a separate workflow, use `--review` to choose which pending HTML and CSS edits to keep. Saving that selection sets aside unchecked edits across the reviewed files. Check the patch and backup before continuing.
+The default search covers **20** first-parent commits. Use `--page src/Home.tsx` alongside `--url` to narrow a component search. The separate `--review` mode chooses among pending HTML and CSS edits. Saving there sets aside unchecked changes in the reviewed files.
 
 ## Project structure
 
 ```text
-bin/frogit.js         Command options and session lifecycle
-src/project.js        Working snapshots, historical files and patch checks
-src/history.js        Candidate selection, image comparison and save state
-src/react.js          Mapping rendered elements to component edits
-src/workspace.js      Backups, guarded writes and recovery
-public/               Local review interface
-site/                 Public demo layout
-examples/             Sample pages and stored previews
-scripts/              Site build and repeatable exercises
-test/                 Browser, Git and source regression tests
+examples/pace/       Home screen, artwork, CSS variants and generated previews
+scripts/versions.js  Generate the sample with the same patch checks as local saves
+site/                Landing page and interactive frog
+public/              Shared picker, code panel and diff viewer
+bin/frogit.js        Command entry point
+src/history.js       Find distinct designs and manage a selection
+src/project.js       Read Git objects and verify a candidate patch
+src/workspace.js     Guard the files being written and support Undo
+test/                Integration and regression cases
 ```
 
 ## What's next
 
-- **Some designs have no recoverable source.** Uncommitted intermediate states, renamed selectors and arbitrary runtime expressions can leave gaps. A missing-class warning identifies styles the current page cannot supply.
-- **A captured route is one view.** Authentication, remote resources and data loaded through writes may be absent. Shared components and styles can affect other pages. Verify those uses before committing.
-- **The next measurement is coverage.** Label expected matches on more routes, including repeated components and narrow screens. Count missed elements separately from incorrect matches and from elements whose appearance never changed.
+- Git cannot retrieve an intermediate design that never reached a commit. Deleted global CSS can also leave an old class without a visible effect.
+- The sample is a mobile web layout. Real routes that depend on credentials, remote assets or custom class builders may have incomplete previews.
+- A shared source edit can change other pages. Check those pages after saving. Undo is available in the current session until you start a new review. **Show backup location** identifies the copies that remain on disk.
+- The next evaluation needs a labeled set of real screens with known earlier designs, including cases that should be skipped. That would let us measure missed matches alongside incorrect ones.
