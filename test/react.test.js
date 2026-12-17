@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { applyPatch } from 'diff'
 import { PNG } from 'pngjs'
 import { historyReview } from '../src/history.js'
 import { appAddress, project } from '../src/project.js'
@@ -192,7 +193,7 @@ test('dynamic props and differing link destinations or children cannot select a 
   assert.deepEqual(result.model.targets, [])
 })
 
-async function styledApp(t, { jsx, earlier = jsx, css, old, filename, markup }) {
+async function styledApp(t, { jsx, earlier = jsx, css, old, intermediate, filename, markup }) {
   const { root, git, read, write } = await fixture(t)
   const path = join(root, 'app', filename)
   const put = async (component, body, title) => {
@@ -202,13 +203,14 @@ async function styledApp(t, { jsx, earlier = jsx, css, old, filename, markup }) 
     git('commit', '-qm', title)
   }
   await put(earlier, old, 'First look')
+  if (intermediate) await put(earlier, intermediate, 'Intermediate look')
   await put(jsx, css, 'Current look')
   const url = await listen(t, (_, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html' })
     res.end('<!doctype html>' + markup(path, css))
   })
   const open = async (width = 900) => historyReview(browser,
-    await project(root, { url, page: file, history: 2 }), { width, height: 500 })
+    await project(root, { url, page: file, history: intermediate ? 3 : 2 }), { width, height: 500 })
   return { open, read, write, git, path }
 }
 
@@ -307,4 +309,72 @@ test('plain Vite styles require exact captured bytes and a unique selector', asy
   assert.equal(await readFile(path, 'utf8'), css)
   await writeFile(path, css + '\n/* server is behind */')
   assert.equal((await (await open()).versions(0)).versions.length, 1)
+})
+
+// The image gets its height from flex layout. A block figure still has a
+// visible red box even when the blue image inside has shrunk to zero.
+async function photoApp(t, { picture = false, display = 'block', earlierHeight = '100%', blankBetween = false } = {}) {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="100%" height="100%" fill="blue"/></svg>'
+  const img = '<img alt="" src="data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') + '" />'
+  const jsx = 'export const Photo = () => <figure className="photo">' + img + '</figure>'
+  const earlier = picture ? jsx.replace(img, '<picture><source srcSet="/old.webp" />' + img + '</picture>') : jsx
+  const parent = '.photo { display: flex; flex-direction: column; width: 120px; height: 80px; background: red; }\n'
+  const child = '.photo img { display: block; width: 100%; height: 0; flex: 1; }\n'
+  const sibling = '.caption { color: green; }\n'
+  const prior = parent.replace('120px', '160px').replace('display: flex', 'display: ' + display)
+  const priorChild = earlierHeight ? child.replace('height: 0', 'height: ' + earlierHeight) : ''
+  const css = parent + child + sibling
+  const app = await styledApp(t, {
+    jsx, earlier, css, filename: 'photo.css', old: prior + priorChild + sibling.replace('green', 'orange'),
+    intermediate: blankBetween ? prior + child + sibling : undefined,
+    markup: (path, css) => '<style data-vite-dev-id="' + path + '">' + css + '</style>' +
+      '<figure class="photo">' + img + '</figure><p class="caption">Keep me</p>',
+  })
+  const review = await app.open()
+  const target = review.model.targets.findIndex(item => item.tag === 'figure')
+  const { versions } = await review.versions(target)
+  assert.deepEqual(color({ ...versions[0], image: review.model.after }), [0, 0, 255])
+  const expected = prior + (display === 'block' ? priorChild : child) + sibling
+  return { ...app, review, target, versions, jsx, css, expected }
+}
+
+for (const picture of [false, true]) {
+  test('Vite restores the image rule needed by a block figure' + (picture ? ' across a removed picture wrapper' : ''), async t => {
+    const { review, target, versions, read, path, git, jsx, css, expected } = await photoApp(t, { picture })
+    assert.equal(versions.length, 2)
+    const choice = versions[1]
+    assert.equal(choice.box.w, 160)
+    assert.deepEqual(color(choice), [0, 0, 255])
+    assert.deepEqual(choice.files, ['app/photo.css'])
+    assert.equal(applyPatch(css, review.diff(target, choice.id).patch), expected)
+    assert.equal(await readFile(path, 'utf8'), css)
+    const { kept } = await review.restore(target, choice.id)
+    assert.equal(await readFile(path, 'utf8'), expected)
+    assert.equal(await readFile(join(kept.backup, 'app/photo.css'), 'utf8'), css)
+    assert.equal(await read(), jsx)
+    assert.equal(git('diff', '--cached'), '')
+    await review.undo()
+    assert.equal(await readFile(path, 'utf8'), css)
+    assert.equal(git('status', '--porcelain'), '')
+  })
+}
+
+test('Vite skips a blank photo when no previous image rule can restore it', async t => {
+  for (const earlierHeight of [null, '0px']) {
+    const { versions } = await photoApp(t, { earlierHeight })
+    assert.equal(versions.length, 1)
+  }
+})
+
+test('Vite keeps an older visible photo when a newer blank version has the same parent rule', async t => {
+  const { versions } = await photoApp(t, { blankBetween: true })
+  assert.deepEqual(versions.map(v => v.title), ['Current', 'First look'])
+  assert.deepEqual(color(versions[1]), [0, 0, 255])
+})
+
+test('Vite leaves the child rule alone when changing only the figure keeps its image visible', async t => {
+  const { review, target, versions, css, expected } = await photoApp(t, { display: 'flex' })
+  assert.equal(versions.length, 2)
+  assert.deepEqual(color(versions[1]), [0, 0, 255])
+  assert.equal(applyPatch(css, review.diff(target, versions[1].id).patch), expected)
 })

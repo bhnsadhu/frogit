@@ -123,17 +123,26 @@ export async function historyReview(browser, source, { width = 1200, height = 80
     const choices = new Map()
     const items = [{ title: 'Current', box, image: null }]
     const visual = new Set([hash(now)])
-    const seen = new Set()
-    for (const entry of timeline) {
-      const change = await candidate(elements[target], entry)
-      if (!change?.files.size) continue
-      const { files, preview } = change
+    // Two revisions can share a broken parent layout but have different
+    // child styles. Cache the outcome of the first attempt, not its retry.
+    const seen = new Map()
+    async function render(change) {
+      if (!change?.files.size) return
+      const { files, preview, retry } = change
       const id = hash(JSON.stringify([...files]))
-      if (seen.has(id)) continue
-      seen.add(id)
-      const { png, bounds, missing } = await preview()
+      if (!seen.has(id)) {
+        const result = await preview()
+        seen.set(id, Boolean(result.bounds))
+        if (result.bounds) return { ...result, id, files }
+      }
+      if (!seen.get(id) && retry) return render(retry())
+    }
+    for (const entry of timeline) {
+      const shot = await render(await candidate(elements[target], entry))
+      if (!shot) continue
+      const { id, files, png, bounds, missing } = shot
       const signature = hash(png)
-      if (visual.has(signature) || !bounds || !bounds.w || !bounds.h) continue
+      if (visual.has(signature) || !bounds.w || !bounds.h) continue
       visual.add(signature)
       choices.set(id, files)
       items.push({ id, title: entry.subject || entry.revision.slice(0, 7), revision: entry.revision,

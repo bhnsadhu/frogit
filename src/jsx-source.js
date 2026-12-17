@@ -49,6 +49,20 @@ function label(children) {
   return result.trim() ? result : null
 }
 
+// A picture's sources describe the same image. Expressions or extra
+// children would make it unsafe to restore a descendant selector.
+function singleImage(node) {
+  const content = parent => parent.children.filter(c => c.type !== 'JSXText' || c.value.trim())
+  const children = content(node)
+  if (children.length !== 1) return false
+  const [child] = children
+  const tag = child.openingElement?.name.name
+  if (tag === 'img') return true
+  if (tag !== 'picture') return false
+  const tags = content(child).map(c => c.openingElement?.name.name)
+  return tags.at(-1) === 'img' && tags.slice(0, -1).every(name => name === 'source')
+}
+
 function describe(file, node, tag, component, comments, resolveModule) {
   const open = node.openingElement
   const attrs = new Map()
@@ -77,6 +91,7 @@ function describe(file, node, tag, component, comments, resolveModule) {
   const text = commented(content) ? null : label(node.children)
   const element = { file, tag, component, start: node.start, line: node.loc.start.line,
     id, testId, className, style, text, ariaLabel: value('aria-label') ?? '' }
+  if (tag === 'figure' && singleImage(node)) element.singleImage = true
   if (cssModule) element.cssModule = cssModule
   if (plan) element.classOptions = plan.variants.map(option => option.value)
   const insert = (open.typeParameters ?? open.typeArguments ?? open.name).end

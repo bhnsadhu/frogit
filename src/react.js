@@ -97,7 +97,8 @@ function inspectApp({ records, owners }) {
         getComputedStyle(node).visibility === 'visible'
       const name = normalize(node.getAttribute('aria-label') || node.innerText || node.textContent || '').slice(0, 44)
       const rules = [...(bindings.get(node) ?? [])].map(([index, selectors]) => ({ index, selectors: [...selectors] }))
-      found.set(i, visible ? { i, n, name, classes, rules, box: { x, y, w, h } } : null)
+      const singleImage = records[i].singleImage && node.querySelectorAll('img').length === 1
+      found.set(i, visible ? { i, n, name, classes, rules, singleImage, box: { x, y, w, h } } : null)
     }
   }
   return { found: [...found.values()].filter(Boolean), sheets }
@@ -126,11 +127,16 @@ function missingClasses(tokens) {
 }
 
 function applyPreview({ n, patch, properties, css, styles }) {
+  const node = document.querySelectorAll('body *')[n]
+  const visible = img => {
+    const { width, height } = img.getBoundingClientRect()
+    return width > 0 && height > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  }
+  const images = styles.length ? [...node.querySelectorAll('img')].filter(visible) : []
   if (styles.length) {
     const sheets = document.querySelectorAll('style[data-vite-dev-id]')
     for (const { index, next } of styles) sheets[index].textContent = next
   }
-  const node = document.querySelectorAll('body *')[n]
   if (css) {
     const style = document.createElement('style')
     style.textContent = css
@@ -155,6 +161,8 @@ function applyPreview({ n, patch, properties, css, styles }) {
     for (const [name, value] of properties) node.style.setProperty(name, value)
   }
   if ('text' in patch) node.textContent = patch.text
+  // A frame can keep its dimensions while the image inside collapses.
+  if (images.some(img => !visible(img))) return null
   const { x, y, width: w, height: h } = node.getBoundingClientRect()
   return { x, y, w, h }
 }
@@ -190,8 +198,8 @@ export async function reactPage(browser, source, viewport) {
   }))
   const vite = matchViteStyles(source, current, result.sheets)
   const elements = []
-  for (const { i, classes, rules, ...item } of result.found) {
-    const record = { ...records[i], renderedClass: classes }
+  for (const { i, classes, rules, singleImage, ...item } of result.found) {
+    const record = { ...records[i], renderedClass: classes, singleImage }
     if (record.cssModule) {
       if (!current.has(record.cssModule.file)) continue
       source.matchStyle(record.cssModule.file)
@@ -218,7 +226,7 @@ export async function reactPage(browser, source, viewport) {
     last = { record, previous, change }
     return change
   }
-  function propose(n, record, bindings, previous) {
+  function propose(n, record, bindings, previous, includeImage = false) {
     const { file, cssModule } = record
     const files = new Map()
     const jsx = jsxChange(current.get(file), record, previous.get(file))
@@ -229,7 +237,7 @@ export async function reactPage(browser, source, viewport) {
       module = moduleChange(current.get(cssModule.file), previous.get(cssModule.file), cssModule)
       if (module) files.set(cssModule.file, module.source)
     }
-    const styles = 'className' in patch ? [] : viteChanges(current, previous, record, bindings)
+    const styles = 'className' in patch ? [] : viteChanges(current, previous, record, bindings, includeImage)
     for (const { name, next } of styles) files.set(name, next)
     async function preview() {
       let missing = []
@@ -252,7 +260,10 @@ export async function reactPage(browser, source, viewport) {
       })
       return { png, bounds, missing }
     }
-    return { files, preview }
+    const retry = !includeImage && record.singleImage && styles.length
+      ? () => propose(n, record, bindings.filter(rule => files.has(rule.name)), previous, true)
+      : undefined
+    return { files, preview, retry }
   }
   return { now, current, elements, targets, candidate, page: source.page || snapshot.path, blocked: snapshot.blocked }
 }

@@ -22,20 +22,25 @@ export function matchViteStyles(source, current, sheets) {
 
 // A stable, unique source class or ID can survive a layout change. Require
 // the same selector and component in both revisions, never a child index.
-export function viteChanges(current, previous, record, bindings) {
+export function viteChanges(current, previous, record, bindings, includeImage = false) {
   const matches = []
   const { file, tag, component } = record
   const changed = bindings.filter(({ name }) => previous.has(name) && previous.get(name) !== current.get(name))
   if (!changed.length) return matches
   const earlier = jsxCandidates(file, previous.get(file))
   for (const { index, name, selectors } of changed) {
-    const wanted = selectors.filter(selector => {
+    const wanted = []
+    for (const selector of selectors) {
       const token = selector.slice(1)
       const hits = earlier.filter(el => selector.startsWith('#') ?
         el.id === token : el.className?.split(/\s+/).includes(token))
-      return hits.length === 1 && hits[0].editable && hits[0].tag === tag && hits[0].component === component &&
-        hits[0].id === record.id && hits[0].testId === record.testId
-    })
+      if (hits.length !== 1) continue
+      const [prior] = hits
+      if (!prior.editable || prior.tag !== tag || prior.component !== component ||
+          prior.id !== record.id || prior.testId !== record.testId) continue
+      wanted.push(selector)
+      if (includeImage && record.singleImage && prior.singleImage) wanted.push(selector + ' img')
+    }
     if (!wanted.length) continue
     const before = current.get(name)
     const next = restoreElement({
