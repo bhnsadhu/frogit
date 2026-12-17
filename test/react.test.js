@@ -250,7 +250,7 @@ test('a removed global CSS class is reported before saving', async t => {
   const jsx = 'export const Nav = () => <button className="current">Join</button>'
   const css = '.current { background: red; padding: 30px }'
   const { open, read } = await styledApp(t, {
-    jsx, earlier: jsx.replace('current', 'missing-link'), filename: 'now.css', css, old: css,
+    jsx, earlier: jsx.replace('current', 'group peer/menu missing-link'), filename: 'now.css', css, old: css,
     markup: () => '<style>' + css + '</style><button class="current">Join</button>',
   })
   const review = await open()

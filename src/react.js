@@ -239,7 +239,10 @@ export async function reactPage(browser, source, viewport) {
         if (patch.className) {
           const tokens = patch.className.split(/\s+/).filter(Boolean)
           const existing = new Set(record.renderedClass.split(/\s+/))
-          const added = tokens.filter(token => !existing.has(token))
+          // Tailwind uses group and peer to mark another node for a variant.
+          // These markers need no declarations of their own.
+          const added = tokens.filter(token => !existing.has(token) &&
+            !(sheet && /^(?:group|peer)(?:\/[^/]+)?$/.test(token)))
           if (added.length) missing = await tab.evaluate(missingClasses, added)
           if (sheet && missing.length) css = await sheet(tokens)
         }
