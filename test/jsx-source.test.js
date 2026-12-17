@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { jsxChange, jsxElements } from '../src/jsx-source.js'
+import { jsxCandidates, jsxChange, jsxElements, matchesModule } from '../src/jsx-source.js'
 
 const scan = source => jsxElements('app/page.tsx', source)
 const change = (now, old, index = 0) => jsxChange(now, scan(now)[index], old)
@@ -114,4 +114,75 @@ test('typed Next links and adjacent attributes stay valid when adding and droppi
   assert.equal(change(adjacent, plain).source, plain)
   assert.equal(change(plain, '<><button id="pay" className={expr}>OK</button><button id="pay">Old</button></>'), null)
   assert.equal(change(link, styled.replace('href="/home"', 'href="/lost"').replace('Home', 'Lost')), null)
+})
+
+const dynamic = (now, old, renderedClass) => jsxChange(now, { ...scan(now)[0], renderedClass }, old)
+
+test('nested and adjacent template alternatives restore only active class literals', () => {
+  const now = '<button onClick={go} className={`tile ${held ? "red" : score >= 70 ? "green" : "gray"}${open ? " active" : ""}`.trim()}>Today</button>'
+  const old = '<button onClick={oldGo} className={`card ${held ? "pink" : score >= 70 ? "lime" : "white"}${open ? " shown" : ""}`.trim()}>Earlier</button>'
+  const [button] = jsxCandidates('app/page.tsx', now)
+  assert.equal(button.editable, true)
+  assert.deepEqual(button.classOptions, ['tile red active', 'tile red', 'tile green active',
+    'tile green', 'tile gray active', 'tile gray'])
+  assert.deepEqual(dynamic(now, old, 'tile  green '), {
+    source: now.replace('tile', 'card').replace('green', 'lime'), patch: { className: 'card lime' },
+  })
+  assert.deepEqual(dynamic(now, old, 'tile gray active'), {
+    source: now.replace('tile', 'card').replace('gray', 'white').replace('active', 'shown'),
+    patch: { className: 'card white shown' },
+  })
+  assert.equal(dynamic(now, now.replace('red', 'blue'), 'tile green active'), null)
+  assert.equal(dynamic(now, old.replace('70', '80'), 'tile green'), null)
+})
+
+test('literal class helpers and filtered arrays keep predicates and inactive arguments unchanged', () => {
+  for (const expr of [
+    'cn("btn", ready && "open", danger ? "danger" : "safe")',
+    'clsx("btn", ready && "open", danger ? "danger" : "safe")',
+    '["btn", ready && "open", danger ? "danger" : "safe"].filter(Boolean).join(" ")',
+  ]) {
+    const now = '<button className={' + expr + '} style={{margin:1}}>Go</button>'
+    const expected = now.replace('btn', 'pill').replace('"safe"', '"calm"')
+    const old = expected.replace('open', 'shown').replace('"danger"', '"warn"').replace('margin:1', 'margin:5')
+    assert.deepEqual(dynamic(now, old, 'btn safe'), { source: expected, patch: { className: 'pill calm' } })
+    assert.equal(dynamic(now, old.replace('ready', 'read()'), 'btn safe'), null)
+  }
+})
+
+test('ambiguous, unknown or excessive class alternatives fail closed', () => {
+  const now = '<span className={selected ? "one" : "two"}>Label</span>'
+  const old = now.replace('one', 'before').replace('two', 'other')
+  assert.deepEqual(dynamic(now, old, 'one'), {
+    source: now.replace('one', 'before'), patch: { className: 'before' },
+  })
+  assert.equal(dynamic(now, old, 'missing'), null)
+  assert.equal(dynamic(now, old, undefined), null)
+  assert.equal(dynamic(now.replace('two', ' one '), old, 'one'), null)
+  assert.equal(dynamic(now, old.replace('"before"', 'run()'), 'one'), null)
+  assert.equal(dynamic(now, '<span className="old">Old</span>', 'one'), null)
+  assert.equal(change('<span className="old">Old</span>', now), null)
+  for (const expr of [
+    'clsx("base", external)', 'cn("base", ...other)', 'custom("base")',
+    'clsx(' + Array.from({ length: 6 }, (_, i) => 'flag' + i + ' && "x' + i + '"').join(',') + ')',
+  ]) {
+    const [item] = jsxCandidates('src/App.jsx', '<button className={' + expr + '}>OK</button>')
+    assert.equal(item.editable, false, expr)
+    assert.equal(item.classOptions, undefined)
+  }
+})
+
+test('CSS module identity must survive the historical JSX match and cannot turn into a literal edit', () => {
+  const now = 'import s from "./panel.module.css"; export const Buy = () => <><div className={s.header}/><div className={s.box}/></>'
+  const [header, box] = scan(now)
+  assert.equal(box.cssModule.file, 'app/panel.module.css')
+  assert.equal(box.cssModule.name, 'box')
+  assert.equal(matchesModule(now, box, now), true)
+  assert.equal(matchesModule(now, box, now.replace('s.box', 's["box"]')), true)
+  assert.equal(matchesModule(now, box, now.replace('panel.module', 'other.module')), false)
+  assert.equal(matchesModule(now, header, now.replace('s.header', 's.old')), false)
+  assert.equal(matchesModule(now, header, null), false)
+  const literal = now.replace('{s.header}', '"banner"')
+  assert.equal(change(now, literal), null)
+  assert.equal(change(literal, now), null)
 })

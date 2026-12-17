@@ -1,5 +1,7 @@
 import { parse } from '@babel/parser'
 import { compose } from './changes.js'
+import { classExpression, changeClasses } from './jsx-classes.js'
+import { moduleImports } from './css-modules.js'
 
 // Only literal values can travel from an old revision. Never import a module,
 // evaluate a prop, copy a callback, or replace a component's children.
@@ -47,7 +49,7 @@ function label(children) {
   return result.trim() ? result : null
 }
 
-function describe(file, node, tag, component, comments) {
+function describe(file, node, tag, component, comments, resolveModule) {
   const open = node.openingElement
   const attrs = new Map()
   let editable = true
@@ -64,18 +66,23 @@ function describe(file, node, tag, component, comments) {
     return literal(node?.type === 'JSXExpressionContainer' ? node.expression : node)
   }
   const id = value('id'), testId = value('data-testid'), className = value('className')
+  const classAttr = attrs.get('className')
+  const cssModule = resolveModule(classAttr)
+  const plan = className == null && !cssModule ? classExpression(classAttr?.value?.expression) : null
   const style = attrs.has('style') ? inlineStyle(attrs.get('style').value?.expression) : null
-  if (id == null || testId == null || className == null || style === undefined) editable = false
+  if (id == null || testId == null || (className == null && !plan && !cssModule) || style === undefined) editable = false
   const commented = range => range && comments.some(c => c.start >= range.start && c.end <= range.end)
   if (commented(attrs.get('className')) || commented(attrs.get('style'))) editable = false
   const content = { start: open.end, end: node.closingElement?.start ?? open.end }
   const text = commented(content) ? null : label(node.children)
   const element = { file, tag, component, start: node.start, line: node.loc.start.line,
     id, testId, className, style, text, ariaLabel: value('aria-label') ?? '' }
+  if (cssModule) element.cssModule = cssModule
+  if (plan) element.classOptions = plan.variants.map(option => option.value)
   const insert = (open.typeParameters ?? open.typeArguments ?? open.name).end
   const children = node.children.filter(child => child.type === 'JSXElement')
     .map(child => child.openingElement.name.name).filter(name => typeof name === 'string' && /^[a-z]/.test(name))
-  return { element, editable, attrs, content, children, insert, href: value('href'), key: value('key') }
+  return { element, editable, attrs, content, children, insert, plan, href: value('href'), key: value('key') }
 }
 
 const excluded = new Set(['html', 'head', 'body', 'script', 'style', 'link', 'meta', 'title', 'template', 'noscript'])
@@ -86,6 +93,7 @@ function scan(file, source) {
     const plugins = ['jsx', 'decorators-legacy']
     if (/\.tsx?$/i.test(file)) plugins.push('typescript')
     const { program, comments } = parse(source, { sourceType: 'unambiguous', plugins, attachComment: false })
+    const resolveModule = moduleImports(file, program)
     const links = new Set()
     for (const statement of program.body) {
       if (statement.type !== 'ImportDeclaration' || statement.source.value !== 'next/link') continue
@@ -102,7 +110,7 @@ function scan(file, source) {
         const tag = links.has(name) ? 'a' : name
         if (typeof tag === 'string' && /^[a-z]/.test(tag) && !excluded.has(tag)) {
           // An uneditable sibling still counts when deciding if a tag is unique.
-          records.push({ name, component, ...describe(file, node, tag, component, comments) })
+          records.push({ name, component, ...describe(file, node, tag, component, comments, resolveModule) })
         }
       }
       for (const child of Object.values(node)) {
@@ -144,9 +152,13 @@ function prior(current, now, old) {
   // Utility classes describe presentation, not identity. Reject conflicting
   // anchors, and never use a sibling's ordinal as evidence across commits.
   const matches = new Set()
+  const moduleKey = item => {
+    const css = item.element.cssModule
+    return css && JSON.stringify([css.file, css.name])
+  }
   for (const [value, read] of [
     [ariaLabel, item => item.element.ariaLabel], [text, item => item.element.text],
-    [current.href, item => item.href], [current.key, item => item.key],
+    [current.href, item => item.href], [current.key, item => item.key], [moduleKey(current), moduleKey],
   ]) {
     if (!value) continue
     const same = item => read(item) === value
@@ -159,13 +171,34 @@ function prior(current, now, old) {
   if (matches.size === 1 && !match.element.id && !match.element.testId) return match
 }
 
-export function jsxChange(currentText, element, previousText) {
-  if (!element || typeof previousText !== 'string' || previousText === currentText) return null
+function pair(currentText, element, previousText) {
+  if (!element || typeof previousText !== 'string') return []
   const now = scan(element.file, currentText)
   const current = now.find(item => item.element.start === element.start)
-  if (!current?.editable) return null
-  const previous = prior(current, now, scan(element.file, previousText))
-  if (!previous?.editable) return null
+  if (!current?.editable) return []
+  const previous = prior(current, now, previousText === currentText ? now : scan(element.file, previousText))
+  return previous?.editable ? [current, previous] : []
+}
+
+export function matchesModule(currentText, element, previousText) {
+  const [current, previous] = pair(currentText, element, previousText)
+  const css = element?.cssModule
+  return Boolean(css && [current, previous].every(record =>
+    record?.element.cssModule?.file === css.file && record.element.cssModule.name === css.name))
+}
+
+export function jsxChange(currentText, element, previousText) {
+  if (previousText === currentText) return null
+  const [current, previous] = pair(currentText, element, previousText)
+  if (!current || current.element.cssModule || previous.element.cssModule) return null
+  if (current.plan || previous.plan) {
+    const change = changeClasses(currentText, current.plan, previousText, previous.plan, element.renderedClass)
+    if (!change) return null
+    const source = compose(currentText, change.edits)
+    const result = jsxElements(element.file, source).find(item => item.start === element.start)
+    if (!result?.classOptions?.includes(change.value)) return null
+    return { source, patch: { className: change.value } }
+  }
   const patch = {}, edits = []
   for (const name of ['className', 'style']) {
     const value = previous.element[name]

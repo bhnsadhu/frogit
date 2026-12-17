@@ -107,6 +107,7 @@ test('a hydrated route previews missing Tailwind utilities and saves only the se
   assert.deepEqual(versions.map(item => item.title), ['Current', 'Teal button'])
   assert.deepEqual(color({ ...versions[0], image: model.after }), [255, 0, 0])
   assert.deepEqual(color(versions[1]), [0, 128, 128])
+  assert.equal(versions[1].missing, undefined)
   assert.deepEqual(requests, before)
   assert.ok(!requests.some(req => req.startsWith('POST')))
   assert.equal(await read(), current)
@@ -183,4 +184,110 @@ test('dynamic props and differing link destinations or children cannot select a 
   })
   const result = await historyReview(browser, await project(root, { url, history: 1 }))
   assert.deepEqual(result.model.targets, [])
+})
+
+async function styledApp(t, { jsx, earlier = jsx, css, old, filename, markup }) {
+  const { root, git, read, write } = await fixture(t)
+  const path = join(root, 'app', filename)
+  const put = async (component, body, title) => {
+    await write(component)
+    await writeFile(path, body)
+    git('add', '.')
+    git('commit', '-qm', title)
+  }
+  await put(earlier, old, 'First look')
+  await put(jsx, css, 'Current look')
+  const url = await listen(t, (_, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end('<!doctype html>' + markup(path, css))
+  })
+  const open = async (width = 900) => historyReview(browser,
+    await project(root, { url, page: file, history: 2 }), { width, height: 500 })
+  return { open, read, write, git, path }
+}
+
+test('conditional helpers keep inactive code and respect existing Tailwind breakpoints', async t => {
+  const jsx = 'export const Nav = () => <button id="buy" className={cn("md:h-[60px]", busy ? "h-[45px]" : "h-[44px]")}>Buy</button>'
+  const css = '@layer utilities { .h-\\[44px\\] { height:44px } @media (min-width:48rem) { .md\\:h-\\[60px\\] { height:60px } } }'
+  const { open, read } = await styledApp(t, {
+    jsx, earlier: jsx.replace('45px', '99px').replace('44px', '34px').replace('>Buy', '>Old'),
+    filename: 'sizes.css', css, old: css,
+    markup: () => '<style>' + css + '</style><button id="buy" class="md:h-[60px] h-[44px]">Buy</button>' +
+      '<button class="h-[34px]">Unrelated sibling</button>',
+  })
+  // At desktop size both versions must be 60px tall. Generating just the
+  // missing 34px class would override the existing responsive declaration.
+  const desktop = await open()
+  assert.equal(desktop.model.targets[0].box.h, 60)
+  assert.equal((await desktop.versions(0)).versions.length, 1)
+  const mobile = await open(390)
+  const { versions } = await mobile.versions(0)
+  assert.deepEqual(versions.map(item => item.box.h), [44, 34])
+  await mobile.restore(0, versions[1].id)
+  assert.equal(await read(), jsx.replace('44px', '34px'))
+  await mobile.undo()
+  assert.equal(await read(), jsx)
+})
+
+test('a removed global CSS class is reported before saving', async t => {
+  const jsx = 'export const Nav = () => <button className="current">Join</button>'
+  const css = '.current { background: red; padding: 30px }'
+  const { open, read } = await styledApp(t, {
+    jsx, earlier: jsx.replace('current', 'missing-link'), filename: 'now.css', css, old: css,
+    markup: () => '<style>' + css + '</style><button class="current">Join</button>',
+  })
+  const review = await open()
+  const { versions } = await review.versions(0)
+  assert.deepEqual(versions[1].missing, ['missing-link'])
+  assert.equal(await read(), jsx)
+})
+
+test('CSS Module saves only the verified rule and protects edits made while previewing', async t => {
+  const jsx = 'import s from "./Nav.module.css"; export const Nav = () => <button className={s.join}>Join</button>'
+  const css = '.join { background: blue; width: 120px; height: 55px; }\n.other { color: gold }\n'
+  const expected = css.replace('blue', 'red')
+  const { open, read, write, git, path } = await styledApp(t, {
+    jsx, filename: 'Nav.module.css', css, old: expected.replace('gold', 'black'),
+    markup: (path, css) => '<style data-vite-dev-id="' + path + '">' + css.replace('.join', '._join_4ukg2_1') +
+      '</style><button class="_join_4ukg2_1">Join</button>',
+  })
+  const before = css + '/* in progress */\n'
+  await writeFile(path, before)
+  const review = await open()
+  const { versions } = await review.versions(0)
+  assert.equal(versions.length, 2)
+  assert.deepEqual(versions[1].files, ['app/Nav.module.css'])
+  assert.deepEqual(color(versions[1]), [255, 0, 0])
+  const restore = () => review.restore(0, versions[1].id)
+  const { kept } = await restore()
+  assert.equal(await readFile(path, 'utf8'), before.replace('blue', 'red'))
+  assert.equal(await readFile(join(kept.backup, 'app/Nav.module.css'), 'utf8'), before)
+  assert.equal(await read(), jsx)
+  assert.equal(git('diff', '--cached'), '')
+  await review.undo()
+  assert.equal(await readFile(path, 'utf8'), before)
+  await write(jsx.replace('s.join', 's.other'))
+  await assert.rejects(restore(), /changed/)
+  assert.equal(await readFile(path, 'utf8'), before)
+})
+
+test('plain Vite styles require exact captured bytes and a unique selector', async t => {
+  const jsx = 'export const Nav = () => <button className="join common">Join</button>'
+  const css = '.join { background: blue; width: 140px; height: 60px; }\n.common { color: gold }'
+  const { open, read, path } = await styledApp(t, {
+    jsx, filename: 'base.css', css, old: css.replace('blue', 'red').replace('gold', 'white'),
+    markup: (path, css) => '<style data-vite-dev-id="' + path + '">' + css + '</style>' +
+      '<button class="join common">Join</button><p class="common">Keep this</p>',
+  })
+  const result = await open()
+  const { versions } = await result.versions(0)
+  assert.deepEqual(versions[1].files, ['app/base.css'])
+  assert.deepEqual(color(versions[1]), [255, 0, 0])
+  await result.restore(0, versions[1].id)
+  assert.equal(await readFile(path, 'utf8'), css.replace('blue', 'red'))
+  assert.equal(await read(), jsx)
+  await result.undo()
+  assert.equal(await readFile(path, 'utf8'), css)
+  await writeFile(path, css + '\n/* server is behind */')
+  assert.equal((await (await open()).versions(0)).versions.length, 1)
 })

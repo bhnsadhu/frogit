@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { capture, workspace } from './workspace.js'
 import { createTwoFilesPatch } from 'diff'
 
@@ -179,7 +179,12 @@ export async function project(directory, { page, base = 'HEAD', history = 0, url
   if (!history) return source
   if (app) {
     const styles = [...files.keys()].filter(f => /\.css$/i.test(f))
-    const paths = new Map(styles.map(name => [join(root, name).replaceAll('\\', '/'), name]))
+    const paths = new Map()
+    // The dev server can use the caller's path (e.g. /var) or its real path
+    // (/private/var). Both must map to the same preselected Git entry.
+    for (const dir of new Set([root, resolve(directory)])) {
+      for (const name of styles) paths.set(join(dir, name).replaceAll('\\', '/'), name)
+    }
     Object.assign(source, { url, components, styles,
       // Browser paths can only identify a tracked stylesheet already captured
       // by working(). Never read the path supplied by the application.

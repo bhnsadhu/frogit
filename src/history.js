@@ -59,7 +59,7 @@ function inspectPage() {
 }
 
 async function staticPage(browser, source, { width, height }) {
-  const { page, timeline } = source
+  const { page } = source
   const html = await source.working(page)
   if (html === null) throw new Error('Choose a tracked, readable HTML page.')
   const current = new Map([[page, html]])
@@ -131,13 +131,14 @@ export async function historyReview(browser, source, { width = 1200, height = 80
       const id = hash(JSON.stringify([...files]))
       if (seen.has(id)) continue
       seen.add(id)
-      const { png, bounds } = await preview()
+      const { png, bounds, missing } = await preview()
       const signature = hash(png)
       if (visual.has(signature) || !bounds || !bounds.w || !bounds.h) continue
       visual.add(signature)
       choices.set(id, files)
       items.push({ id, title: entry.subject || entry.revision.slice(0, 7), revision: entry.revision,
-        date: entry.date, box: bounds, image: image(png) })
+        date: entry.date, box: bounds, image: image(png), files: [...files.keys()],
+        ...(missing?.length ? { missing } : {}) })
     }
     const response = { versions: items }
     last = { target, choices, response }
@@ -151,7 +152,7 @@ export async function historyReview(browser, source, { width = 1200, height = 80
     const files = last.choices.get(choice)
     const base = new Map([...files.keys()].map(name => [name, { before: current.get(name) }]))
     await verify(base, files, patchFor(base, files))
-    const writer = await source.writerFor(files.keys())
+    const writer = await source.writerFor(files.keys(), targets[target].file)
     if (writer.reason) throw new WorkspaceError(writer.reason)
     const backup = await writer.keep(files)
     saved = writer

@@ -53,7 +53,7 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
   if (!landing) {
     $('h1').textContent = 'Pick an element. See its past.'
     $('#lead').textContent = sample ? 'Try the button, ticket or headline. This example only changes the preview.' :
-      model.react ? 'Pick an element matched to your React source. Saving changes the component everywhere it’s used.' :
+      model.react ? 'Choose an element matched to your source. A shared component or style changes everywhere it’s used.' :
       'Click part of the page to see earlier versions. Preview a look before saving it to your files.'
     $('#story').hidden = true
   }
@@ -145,8 +145,12 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit })
     else if (versions.length === 1) status.textContent = 'No earlier look matched this element. Try another element or a longer history.'
     else if (!choice) status.textContent = 'Choose a past version to preview it here.'
     else status.textContent = sample ? 'Only this element changes in the demo.' :
-      model.react ? 'Saves to ' + title.textContent + ' after making a backup.' :
+      model.react ? 'Saves to ' + item.files.join(', ') + ' after making a backup.' :
       'Updates matching styles and text. A backup is saved first.'
+    if (!model.kept && item?.missing?.length) {
+      status.className = 'error'
+      status.textContent += ' No matching CSS found for ' + item.missing.join(', ') + '. These classes may have no effect.'
+    }
     lock()
   }
   function failed(error) {
