@@ -12,14 +12,16 @@ const help = `Frogit shows past versions of an element on your current page.
   frogit [directory] [options]
   frogit demo [--no-open]
 
-Click an element, compare its looks, then choose Use this version.
+Click an element, compare versions and select View changes to see
+the source diff. Choose Use this version to save.
 Frogit restores matching styles and simple text, leaving other edits
 in place. Undo works in the running session. Backups stay in your
 local Git directory. The Learnathon demo changes only the preview.
 
 Start a trusted React or Next.js app and pass its local route with
---url. Frogit runs the current app in a fresh browser, then previews
-literal JSX classes (including Tailwind), inline styles and text.
+--url. Frogit runs the current app in a fresh browser and previews
+JSX classes (including Tailwind), inline styles, text, simple CSS
+Modules and matching Vite styles. Check shared styles before saving.
 Without --url, Frogit reads tracked HTML and CSS with scripts off.
 Pause other writers before saving. Staged files stay read-only.
 

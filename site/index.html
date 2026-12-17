@@ -105,7 +105,7 @@
           <li class="reveal"><div><h3>Click the button.</h3><p>Pick an element on the page. Frogit checks the last 20 Git commits for matching styles and text. Click any thumbnail to preview it in place.</p></div>
             <div class="swatch" aria-hidden="true"><span>Earlier</span><span class="stub">Browse</span><span class="stub green">Browse</span><span>Current</span></div>
           </li>
-          <li class="reveal"><div><h3>Use this version.</h3><p>Save the look you chose. Frogit backs up the files first and updates the matching text and styles. Click Undo if you change your mind.</p></div>
+          <li class="reveal"><div><h3>Use this version.</h3><p>In the local viewer, open View changes to see the diff. When you save, Frogit backs up each file first. Click Undo to bring it back.</p></div>
             <div class="delta" aria-label="The chosen background color change"><code>− background: #acfa52;</code><code>+ background: #ff6208;</code></div>
           </li>
         </ol>
@@ -115,7 +115,8 @@
           <p>Start your trusted app locally. Open a second terminal at the Git root and point Frogit at the page you want to change.</p>
           <pre>npx github:bhnsadhu/frogit --url http://localhost:3000</pre>
           <p>Frogit runs the current app once in a fresh browser. It previews earlier JSX and TSX on a frozen copy of the page. Add <code>--page src/Nav.tsx</code> to focus on a single tracked component.</p>
-          <p>Frogit can bring back literal Tailwind classes, inline styles and plain labels. Computed styles and repeated elements may be skipped. Saving affects every use of the edited component.</p>
+          <p>Compare Tailwind classes, plain labels, inline styles and simple CSS Module or Vite rules. Frogit can follow a conditional class in <code>cn()</code> or <code>clsx()</code> when exactly one branch matches. It skips ambiguous matches.</p>
+          <p>Check the diff for shared rules and components. Other pages can change too. If a class has lost its CSS, the viewer warns you before saving.</p>
         </details>
         <details>
           <summary>Which versions can I get back?</summary>

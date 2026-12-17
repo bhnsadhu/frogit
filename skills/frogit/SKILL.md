@@ -13,7 +13,9 @@ For **React or Next.js**, identify the requested route. Reuse its running dev se
 npx github:bhnsadhu/frogit --url http://localhost:3000
 ```
 
-The current app runs in a fresh browser. Signed-in routes, remote assets and data that require a POST may be missing. Use a local page you can inspect without credentials. Frogit matches rendered elements to tracked JSX or TSX. Check the displayed file and line. Add `--page src/Nav.tsx` to narrow the search to the actual file defining the element. Restores can change literal classes including Tailwind, literal inline styles and plain text. Computed classes, spreads and duplicated instances can prevent a match. Verify the result in the running app and check other uses of a shared component.
+The current app runs in a fresh browser. Signed-in routes, remote assets and data that require a POST may be missing. Use a local page you can inspect without credentials. Frogit matches rendered elements to tracked JSX or TSX. Check the displayed file and line. Add `--page src/Nav.tsx` to focus on the file defining the element.
+
+Frogit can recover literal classes including Tailwind, inline styles and plain text. For conditional templates, `cn()`, `clsx()` and `classNames()`, it needs a unique active branch and unchanged conditions. Direct CSS Module references such as `styles.cta` and unique selectors in unchanged Vite development stylesheets can also match. Spreads, arbitrary computed values and repeated instances may be skipped.
 
 For **static HTML and CSS**, pass the tracked entry path relative to the Git root. This mode keeps page scripts off.
 
@@ -24,7 +26,7 @@ npx github:bhnsadhu/frogit --page index.html
 The viewer opens locally. Keep the command running for the review. With `--no-open`, share its private loopback URL only with the user in the current session. Never publish it. For an example with no project writes, run `npx github:bhnsadhu/frogit demo`.
 
 - Click the requested element and compare the thumbnails in the current page. The default search covers 20 first-parent commits. Use `--history 100` to look further. Identical rendered results collapse into one option.
-- If the user asked to compare options, leave the choice to them. If they specified the exact version to restore, verify the preview and choose **Use this version**. Check for effects on other pages sharing the same rule. Avoid concurrent edits. Leave staging untouched.
+- If the user asked to compare options, leave the choice to them. For a specific restore, open **View changes** and verify the diff and preview. Report warnings about missing CSS. Choose **Use this version**, wait for the app to rebuild and verify the actual result. Check other pages sharing that component or rule. Avoid concurrent edits. Leave staging untouched.
 - **Undo** restores the previous files in that running session. **Show backup location** identifies the saved copies in the local Git directory. After a save, check the diff for unrelated changes and report what actually changed.
 - If a suitable version is missing, say why if known. A shared or renamed selector may be impossible to isolate. Git cannot recover an unsaved intermediate design that it never recorded.
 - Reserve `--review` for users who want to choose which pending HTML and CSS edits to keep. In that mode unchecked edits across all reviewed files are set aside when saving. It cannot be combined with `--url`.
