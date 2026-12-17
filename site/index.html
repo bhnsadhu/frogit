@@ -67,7 +67,7 @@
       <div class="wrap">
         <div class="section-copy reveal">
           <h2 tabindex="-1" id="demo-title">Edit the home screen.</h2>
-          <p id="lead">You’re building Pace, a running app. Pick an earlier design for the Start run button and watch the CSS change with it.</p>
+          <p id="lead">You’re building Pace, a running app. Choose a part of the phone screen to preview its earlier designs.</p>
         </div>
         <div class="sample" data-ui>
           <div class="character mini"><!--character--></div>
@@ -103,6 +103,13 @@
           </li>
         </ol>
         <p class="support">Works with React, Next.js, Tailwind and static HTML. Requires Git, Node.js 22.14+ and Chrome or Edge.</p>
+        <details>
+          <summary>What opens when I use the Frogit skill?</summary>
+          <p>Install the skill for your coding environment. Then open your project and ask “Show me older designs for the sign-up button on the home page. Let me choose before saving.”</p>
+          <pre>npx skills add bhnsadhu/frogit --skill frogit --global --copy</pre>
+          <p>The skill starts the local viewer in your browser. You’ll see a snapshot of your page and a list of elements Frogit could match to your code. Click one to see thumbnails from Git, then open <strong>View changes</strong> for the actual diff.</p>
+          <p>The phone and CSS panel above belong to the sample. On your own project, <strong>Use this version</strong> writes to your files. Check the running app and use <strong>Undo</strong> before picking another element or stopping Frogit.</p>
+        </details>
         <details>
           <summary>How do I use Frogit with React or Next.js?</summary>
           <p>Start your trusted app locally. Open a second terminal at the Git root and point Frogit at the page you want to change.</p>

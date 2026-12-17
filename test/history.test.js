@@ -143,6 +143,12 @@ test('a browser click previews historical text and color, saves just the button 
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(session.url)
+  const menu = page.getByRole('combobox', { name: 'Choose an element' })
+  assert.equal(await menu.inputValue(), '-1')
+  assert.equal(await page.locator('.version').count(), 0)
+  await menu.selectOption('0')
+  await page.locator('.version').first().waitFor()
+  assert.equal(await page.locator('.history-target[aria-pressed=true]').getAttribute('data-id'), '0')
   await page.getByRole('button', { name: 'See versions of button · Order' }).click()
   const old = page.getByRole('button', { name: /Red button/ })
   await old.waitFor()

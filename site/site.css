@@ -259,7 +259,7 @@ footer .brand{margin-right:auto}
 .guide details{max-width:60ch;margin:22px auto 0;font-size:16px;color:#243121}
 .guide summary{line-height:1.6;letter-spacing:-.025em;cursor:pointer;font-weight:570}
 .guide details p{text-align:left;line-height:1.6;margin:16px auto;max-width:60ch}
-.guide details pre{text-align:left;padding:18px;font-size:13px}
+.guide details pre{text-align:left;padding:18px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .guide details pre+pre{margin-top:8px}
 .guide details code{overflow-wrap:anywhere}
 @media(max-width:370px){.swatch{gap:6px}.stub{padding:8px}.steps li{gap:8px}.pitch h1{font-size:56px}}

@@ -108,11 +108,11 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit, p
   $('#project').textContent = sample ? 'Pace · Sample running app' : model.name + ' · ' + model.revision.slice(0, 7)
   $('#detail').textContent = sample ? 'Demo only · Your files stay untouched' :
     model.commits + (model.commits === 1 ? ' commit searched' : ' commits searched') +
-    (model.blocked ? ' · ' + model.blocked + ' unavailable resources' : '')
+    (model.blocked ? ' · ' + model.blocked + (model.blocked === 1 ? ' unavailable resource' : ' unavailable resources') : '')
   if (!landing) {
     $('h1').textContent = 'Pick an element. See its past.'
     $('#lead').textContent = sample ? 'Pick a part of Pace’s home screen and try an earlier design. Watch the CSS change with it.' :
-      model.react ? 'Choose an element matched to your source. A shared component or style changes everywhere it’s used.' :
+      model.react ? 'Click an element in the snapshot or pick one from the list. Shared styles can affect other pages.' :
       'Click part of the page to see earlier versions. Preview a look before saving it to your files.'
     $('#story').hidden = true
   }
@@ -186,6 +186,14 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit, p
   function choose(i) {
     choice = i
     const item = versions[i]
+    if (landing && sample && item) {
+      const name = targets[active].name
+      $('#lead').textContent = model.kept
+        ? `You applied “${item.title}” to “${name}” in the demo. Choose Undo to try another design.`
+        : choice
+          ? `You’re previewing “${item.title}” for “${name}”. Choose View changes to see the CSS diff.`
+          : `You’re building Pace, a running app. Pick an earlier design for “${name}” and watch the CSS change.`
+    }
     screen.src = item?.image || model.after
     state.textContent = model.kept ? sample ? 'Applied in demo' : 'Saved to files' : choice ? 'Preview' : sample ? 'Current' : 'Current page'
     if (sample) {
@@ -323,6 +331,7 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit, p
     el('p', '', 'The files from before your save are here. These copies stay on this computer when the session ends.'),
     el('pre', '', model.kept.backup))
   if (!sample && !model.kept) {
+    picker.value = option.value
     for (const [i, target] of targets.entries()) {
       const pick = el('button', 'element-item', target.name)
       pick.append(el('span', 'source', target.tag))

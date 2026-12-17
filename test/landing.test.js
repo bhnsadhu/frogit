@@ -77,10 +77,22 @@ async function exercise(browser, url, { mobile = false, local = false } = {}) {
   const rect = await screen.boundingBox()
   assert.ok(rect.width > 0 && rect.height > rect.width)
   const press = control => mobile ? control.tap() : control.click()
+  async function checkInstruction(id, choice = 0) {
+    if (local) return
+    const lead = await page.locator('#lead').innerText()
+    for (const [i, target] of targets.entries()) {
+      assert.equal(lead.includes(target.name), i === id, lead)
+    }
+    if (choice) assert.ok(lead.includes(targets[id].versions[choice].title), lead)
+  }
+  await checkInstruction(2)
+  await page.locator('.element-menu').selectOption('0')
+  await checkInstruction(0)
   const code = page.locator('#sample-code')
   if (mobile && await code.isHidden()) await press(page.getByRole('button', { name: 'Show code' }))
   assert.ok(await code.isVisible())
   await press(code.getByRole('button', { name: 'Show styles for Workout card' }))
+  await checkInstruction(1)
   assert.equal(await page.locator('.element-menu').inputValue(), '1')
   assert.equal(await page.locator('.history-target[aria-pressed=true]').getAttribute('data-id'), '1')
 
@@ -91,13 +103,16 @@ async function exercise(browser, url, { mobile = false, local = false } = {}) {
     if (!local) {
       await press(page.locator('[data-catch="' + id + '"]'))
       assert.equal(await page.locator('.element-menu').inputValue(), String(id))
+      await checkInstruction(id)
     }
+    await page.locator('.element-menu').selectOption(String((id + 1) % targets.length))
     const target = page.locator('.history-target[data-id="' + id + '"]')
     const box = await target.boundingBox()
     const phone = await screen.boundingBox()
     assert.ok(box.x >= phone.x && box.y >= phone.y && box.x + box.width <= phone.x + phone.width &&
       box.y + box.height <= phone.y + phone.height, targets[id].name + ' should fit the phone')
     await press(target)
+    await checkInstruction(id)
     assert.equal(compact(await code.locator('[aria-pressed=true]').textContent()), compact(versions[0].css))
     assert.equal(await page.locator('#versions .version').count(), 4)
     assert.equal(compact(await code.textContent()), compact(source))
@@ -105,6 +120,7 @@ async function exercise(browser, url, { mobile = false, local = false } = {}) {
     const choices = mobile ? [1, 2, 3] : [1]
     for (const choice of choices) {
       await press(page.locator('[data-choice="' + choice + '"]'))
+      await checkInstruction(id, choice)
       const pick = await image()
       unique.add(pick)
       const preview = applyPatch(source, versions[choice].patch)
@@ -116,10 +132,12 @@ async function exercise(browser, url, { mobile = false, local = false } = {}) {
         await press(page.locator('#close'))
       }
       await press(page.getByRole('button', { name: 'Use this version' }))
+      await checkInstruction(id, choice)
       assert.ok(await image() === pick)
       assert.equal(compact(await code.textContent()), compact(preview))
       assert.ok(await page.locator('#backup').isHidden())
       await press(page.getByRole('button', { name: 'Undo', exact: true }))
+      await checkInstruction(id)
       assert.ok(await image() === current)
       assert.equal(compact(await code.textContent()), compact(source))
       assert.ok(await page.locator('#restore').isDisabled())
@@ -127,6 +145,12 @@ async function exercise(browser, url, { mobile = false, local = false } = {}) {
     assert.equal(unique.size, choices.length + 1)
   }
   assert.deepEqual(actions, local ? ['model'] : [])
+  if (!local) {
+    const skill = page.locator('.guide details').filter({ hasText: 'Frogit skill' })
+    await press(skill.locator('summary'))
+    assert.match(await skill.locator('pre').innerText(), /--skill frogit --global --copy/)
+    assert.ok(await skill.locator('pre').evaluate(el => el.scrollWidth <= el.clientWidth))
+  }
   assert.deepEqual(errors, [])
   await page.close()
 }
