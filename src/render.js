@@ -27,12 +27,13 @@ export function renderer(browser, source, { width, height }) {
   const blocked = new Set()
   const folder = posix.dirname(source.page)
   const prefix = folder === '.' ? '' : folder + '/'
+  // Preserve the page path so the browser resolves parent links and CSS imports.
+  const target = origin + '/' + source.page.split('/').map(encodeURIComponent).join('/')
   async function draw(contents, inspect) {
     const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1,
       javaScriptEnabled: false, serviceWorkers: 'block', reducedMotion: 'reduce', colorScheme: 'light' })
     try {
       const tab = await ctx.newPage()
-      const target = origin + '/' + encodeURIComponent(posix.basename(source.page))
       await ctx.route('**/*', async route => {
         const req = route.request()
         try {
@@ -41,10 +42,15 @@ export function renderer(browser, source, { width, height }) {
             blocked.add(url.origin)
             return await route.abort()
           }
-          const file = prefix + decodeURIComponent(url.pathname.slice(1))
+          const file = decodeURIComponent(url.pathname.slice(1))
           const type = mime[posix.extname(file).slice(1).toLowerCase()]
           if (safeName(file) && type) {
-            const body = contents.get(file) ?? await source.asset(file)
+            let body = contents.get(file) ?? await source.asset(file)
+            // A folder such as public/ can also be the deployed web root.
+            if (body == null && !file.startsWith(prefix)) {
+              const local = prefix + file
+              if (safeName(local)) body = contents.get(local) ?? await source.asset(local)
+            }
             if (body != null) return await route.fulfill({ contentType: type, body,
               headers: { 'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; base-uri 'none'" } })
           }
