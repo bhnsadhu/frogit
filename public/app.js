@@ -127,7 +127,7 @@ $('#modal').onclick = e => {
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close()
 }
 
-const names = landing ? ['Recap ticket', 'Headline', 'Browse button'] : ['Cart style', 'Album title', 'Add to cart button']
+const names = ['Cart style', 'Album title', 'Add to cart button']
 const nameOf = change => demo ? names[change.id] || change.label : change.label
 
 function row(change, action, preview = false) {
@@ -135,7 +135,7 @@ function row(change, action, preview = false) {
   const info = el('span')
   const label = nameOf(change)
   const location = change.file + ':' + change.line
-  const subtitle = landing ? ['Coral pink', 'Off-white', 'Lime green'][change.id] : !change.pixels ? 'No visible change · ' + location :
+  const subtitle = !change.pixels ? 'No visible change · ' + location :
     demo ? change.label.split(' · ')[0] + ' in ' + change.file : location
   info.append(el('span', 'label', label), el('span', 'source', subtitle))
   button.dataset.id = change.id
@@ -389,8 +389,7 @@ $('#view').onclick = () => {
   const code = patchView(result.patch)
   const note = demo ? 'Apply this patch from the root of a clean Frogit checkout.' :
     'Use a clean checkout of ' + model.revision.slice(0, 12) + '. Use Keep selected in a writable review to save directly.'
-  const example = landing ? 'learnathon' : 'shop'
-  const command = 'git apply --check ' + (demo ? '--directory=examples/' + example + ' ' : '') + 'frogit.patch'
+  const command = 'git apply --check ' + (demo ? '--directory=examples/shop ' : '') + 'frogit.patch'
   modal('Your patch', code, el('p', '', note + ' Check the downloaded file first.'), el('pre', '', command), el('p', '', 'Remove --check to apply it.'))
 }
 $('#download').onclick = () => {
@@ -443,7 +442,7 @@ async function expandPreviews(sample) {
 async function init() {
   if (local) model = await api({ action: 'model' })
   else if (landing) {
-    model = await (await fetch('./versions.json')).json()
+    model = await (await fetch('./pace.json')).json()
     if (model.layers) await expandPreviews(model)
   } else {
     sample = globalThis.frogitSample ?? await (await fetch('./sample.json')).json()
@@ -456,8 +455,8 @@ async function init() {
   }
   demo = model.revision === 'sample'
   $('#story').hidden = !demo
-  $('#file').textContent = landing ? model.name : model.page
-  $('#project').textContent = landing ? 'Static UIUC Learnathon example · learnathon.css' : demo ? 'Record shop demo · shop.css' : model.name + ' · ' + model.page + ' · ' + model.revision.slice(0, 7)
+  $('#file').textContent = model.page
+  $('#project').textContent = demo ? 'Record shop demo · shop.css' : model.name + ' · ' + model.page + ' · ' + model.revision.slice(0, 7)
   const details = [model.width + ' × ' + model.height, 'Static HTML + CSS']
   if (model.blocked) details.push(model.blocked + ' unavailable resources')
   if (model.skipped) details.push(model.skipped + ' modified files skipped')

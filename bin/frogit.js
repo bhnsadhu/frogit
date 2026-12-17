@@ -16,7 +16,7 @@ Click an element, compare versions and select View changes to see
 the source diff. Choose Use this version to save.
 Frogit restores matching styles and simple text, leaving other edits
 in place. Undo works in the running session. Backups stay in your
-local Git directory. The Learnathon demo changes only the preview.
+local Git directory. The Pace demo changes only the preview.
 
 Start a trusted React or Next.js app and pass its local route with
 --url. Frogit runs the current app in a fresh browser and previews
@@ -98,7 +98,7 @@ async function main() {
   if (reviewing && values.url !== undefined) throw new Error('Use --url without --review or --base.')
   const options = { base: values.base, page: values.page, url: values.url, history: reviewing ? 0 : +history }
   const practice = demo && !reviewing
-  const source = practice ? JSON.parse(await readFile(new URL('../examples/learnathon/versions.json', import.meta.url))) :
+  const source = practice ? JSON.parse(await readFile(new URL('../examples/pace/versions.json', import.meta.url))) :
     demo ? await example() : await project(directory, options)
   const { launch } = await import('../src/render.js')
   const { review } = await import('../src/review.js')

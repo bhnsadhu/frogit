@@ -10,9 +10,11 @@ await mkdir(new URL('art/', target), { recursive: true })
 for (const file of ['app.js', 'versions.js', 'selection.js', 'style.css', 'inter.woff2', 'OFL.txt', 'logo.svg', 'robots.txt']) {
   await copyFile(new URL(file, source), new URL(file, target))
 }
-for (const file of ['pond.js', 'site.css', 'art/frog.png', 'art/paw.png', 'art/eye.png', 'learnathon.png']) {
+for (const file of ['pond.js', 'site.css', 'art/frog.png', 'art/paw.png', 'art/eye.png', 'pace.png']) {
   await copyFile(new URL(file, site), new URL(file, target))
 }
+
+await copyFile(new URL('../examples/pace/ridge.svg', site), new URL('art/ridge.svg', target))
 
 // Share the real picker and dialogs with the local tool. Keep the marketing
 // page and its illustration out of the installed package.
@@ -37,9 +39,9 @@ await writeFile(new URL('index.html', target), markup.replace(/<!--(\w+)-->/g, (
   return fragments[key]
 }))
 
-// Most of the event page stays the same in every preview. Send the original once
+// Most of the home screen stays the same in every preview. Send the original once
 // and keep only pixels that changed in each of the different versions.
-const sample = JSON.parse(await readFile(new URL('../examples/learnathon/versions.json', import.meta.url), 'utf8'))
+const sample = JSON.parse(await readFile(new URL('../examples/pace/versions.json', import.meta.url), 'utf8'))
 const decode = url => PNG.sync.read(Buffer.from(url.split(',')[1], 'base64'))
 const base = decode(sample.after)
 function difference(url) {
@@ -55,4 +57,4 @@ for (const target of sample.targets) {
   for (const item of target.versions) if (item.image) item.image = difference(item.image)
 }
 sample.layers = true
-await writeFile(new URL('versions.json', target), JSON.stringify(sample))
+await writeFile(new URL('pace.json', target), JSON.stringify(sample))

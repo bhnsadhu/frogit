@@ -10,6 +10,7 @@ test('each Pace preview and patch changes only the chosen home screen element', 
   const sample = JSON.parse(await readFile(new URL('versions.json', folder), 'utf8'))
   const { width, height, after, targets } = sample
   assert.deepEqual([sample.revision, sample.name, sample.page], ['sample', 'Pace', 'Home.css'])
+  assert.equal(targets.map(t => t.versions[0].css).join('\n\n') + '\n', source)
   assert.deepEqual([width, height], [780, 1688])
   assert.deepEqual(targets.map(t => t.name), ['Weekly distance', 'Workout card', 'Start run button'])
   const decode = url => {

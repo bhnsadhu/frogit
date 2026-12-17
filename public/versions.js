@@ -1,3 +1,60 @@
+// The sample shows the CSS behind each target. Selecting a rule in the editor
+// uses the same history as tapping that element on the phone.
+function sampleSource(workspace, model, el, select) {
+  const editor = el('div', 'sample-editor')
+  const bar = el('div', 'source-bar')
+  const toggle = el('button', 'code-toggle', 'Show code')
+  toggle.setAttribute('aria-controls', 'sample-code')
+  toggle.setAttribute('aria-expanded', 'false')
+  toggle.onclick = () => {
+    const open = toggle.getAttribute('aria-expanded') === 'false'
+    toggle.setAttribute('aria-expanded', open)
+    toggle.textContent = open ? 'Hide code' : 'Show code'
+  }
+  const name = el('span', 'source-file', model.page)
+  bar.append(name, toggle)
+  const code = el('div', 'source-lines')
+  code.id = 'sample-code'
+  code.setAttribute('role', 'group')
+  code.setAttribute('aria-label', 'Choose a CSS rule')
+  const blocks = model.targets.map(({ name }, index) => {
+    const block = el('button', 'source-rule')
+    block.setAttribute('aria-label', 'Show styles for ' + name)
+    block.onclick = () => select(index)
+    if (index) code.append('\n')
+    code.append(block)
+    return block
+  })
+  editor.append(bar, code)
+  workspace.prepend(editor)
+
+  return (active, item, locked) => {
+    let line = 1
+    for (const [index, block] of blocks.entries()) {
+      const current = model.targets[index].versions[0].css
+      const css = index === active && item ? item.css : current
+      const original = current.split('\n')
+      block.setAttribute('aria-pressed', index === active)
+      block.disabled = locked
+      block.replaceChildren()
+      for (const [i, text] of css.split('\n').entries()) {
+        const row = el('span', 'source-line')
+        row.dataset.line = line++
+        if (text !== original[i]) row.classList.add('changed')
+        const colon = text.indexOf(':')
+        if (colon > 0) {
+          row.append(el('span', 'property', text.slice(0, colon)), ':',
+            el('span', 'value', text.slice(colon + 1, -1)), ';')
+        } else if (text.startsWith('.')) {
+          row.append(el('span', 'selector', text.slice(0, -1)), '{')
+        } else row.textContent = text
+        block.append(row, '\n')
+      }
+      line++
+    }
+  }
+}
+
 // The preview is a screenshot. The controls above it use the element bounds
 // measured by Chromium, so clicking a link in a project never navigates away.
 export async function showHistory({ model, api, landing, el, modal, catchEdit, patchView }) {
@@ -42,30 +99,25 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit, p
   workspace.classList.toggle('practice', sample)
   overlay.removeAttribute('aria-hidden')
   overlay.onclick = overlay.onpointermove = overlay.onpointerleave = null
-  title.textContent = sample ? 'UIUC Learnathon' : model.page
+  title.textContent = sample ? model.name + ' / Home' : model.page
   screen.width = width
   screen.height = height
   screen.src = model.after
   screen.alt = title.textContent + ' current page'
   await screen.decode()
-  $('#project').textContent = sample ? 'UIUC Learnathon · Sample designs' : model.name + ' · ' + model.revision.slice(0, 7)
+  $('#project').textContent = sample ? 'Pace · Sample running app' : model.name + ' · ' + model.revision.slice(0, 7)
   $('#detail').textContent = sample ? 'Demo only · Your files stay untouched' :
     model.commits + (model.commits === 1 ? ' commit searched' : ' commits searched') +
     (model.blocked ? ' · ' + model.blocked + ' unavailable resources' : '')
   if (!landing) {
     $('h1').textContent = 'Pick an element. See its past.'
-    $('#lead').textContent = sample ? 'Try the button, ticket or headline. This example only changes the preview.' :
+    $('#lead').textContent = sample ? 'Pick a part of Pace’s home screen and try an earlier design. Watch the CSS change with it.' :
       model.react ? 'Choose an element matched to your source. A shared component or style changes everywhere it’s used.' :
       'Click part of the page to see earlier versions. Preview a look before saving it to your files.'
     $('#story').hidden = true
   }
 
-  // SVG text has a taller line box than the ink in the sample title.
-  if (sample) {
-    const headline = targets[1].box
-    headline.y += 42
-    headline.h -= 68
-  }
+  const showSource = sample && sampleSource(workspace, model, el, open)
   const hits = []
   let active = -1, versions = [], choice = 0, generation = 0, writing = false
   const option = el('option', '', 'Choose an element')
@@ -120,7 +172,7 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit, p
     const kept = Boolean(model.kept)
     restore.hidden = kept
     restore.disabled = writing || !choice
-    inspect.hidden = sample || kept || !choice
+    inspect.hidden = kept || !choice
     inspect.disabled = writing
     undo.hidden = !kept
     undo.disabled = writing
@@ -135,7 +187,13 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit, p
     choice = i
     const item = versions[i]
     screen.src = item?.image || model.after
-    state.textContent = model.kept ? sample ? 'Applied in demo' : 'Saved to files' : choice ? 'Preview' : 'Current page'
+    state.textContent = model.kept ? sample ? 'Applied in demo' : 'Saved to files' : choice ? 'Preview' : sample ? 'Current' : 'Current page'
+    if (sample) {
+      showSource(active, item, Boolean(model.kept))
+      for (const [n, hit] of hits.entries()) {
+        hit.style.borderRadius = n === active && item ? item.radius : targets[n].versions[0].radius
+      }
+    }
     screen.alt = title.textContent + ' · ' + state.textContent + (item ? ' · ' + item.title : '')
     for (const [n, button] of [...list.children].entries()) button.setAttribute('aria-pressed', n === i)
     if (active >= 0) position(hits[active], item?.box ?? targets[active].box)
@@ -148,7 +206,11 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit, p
       'No elements found in this view. Try a different page or viewport.'
     else if (versions.length === 1) status.textContent = 'No earlier look matched this element. Try another element or a longer history.'
     else if (!choice) status.textContent = 'Choose a past version to preview it here.'
-    else status.textContent = sample ? 'Only this element changes in the demo.' :
+    else if (sample) {
+      const changes = item.patch.split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++')).length
+      status.textContent = changes + (changes === 1 ? ' line changed in ' : ' lines changed in ') + model.page
+    }
+    else status.textContent =
       model.react ? 'Saves to ' + item.files.join(', ') + ' after making a backup.' :
       'Updates matching styles and text. A backup is saved first.'
     if (!model.kept && item?.missing?.length) {
@@ -230,12 +292,13 @@ export async function showHistory({ model, api, landing, el, modal, catchEdit, p
   }
   restore.onclick = () => save(false)
   inspect.onclick = async () => {
-    if (writing || model.kept || !choice || sample) return
+    if (writing || model.kept || !choice) return
     writing = true
     lock()
     try {
-      const { patch } = await api({ action: 'diff', target: active, choice: versions[choice].id, version: model.version })
-      modal('Changes to save', patchView(patch))
+      const { patch } = sample ? versions[choice] :
+        await api({ action: 'diff', target: active, choice: versions[choice].id, version: model.version })
+      modal(sample ? 'Changes to ' + model.page : 'Changes to save', patchView(patch))
     } catch (error) {
       failed(error)
     } finally {

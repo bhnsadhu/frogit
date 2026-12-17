@@ -289,6 +289,6 @@ const reveal = new IntersectionObserver(entries => {
 for (const el of $$('.reveal')) reveal.observe(el)
 intro = setTimeout(() => {
   if (scrollY > 20 || reduced.matches || document.hidden || looking) return
-  const fly = $('.f-ticket .float')
+  const fly = $('.f-week .float')
   lick(hero, center(fly), { object: fly, teaser: true })
 }, 1750)

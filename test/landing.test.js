@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { applyPatch } from 'diff'
 import { launch } from '../src/render.js'
 import config from '../vercel.json' with { type: 'json' }
 
@@ -41,7 +43,95 @@ async function serve(t, directory) {
   return 'http://127.0.0.1:' + server.address().port
 }
 
-test('the mobile demo previews, applies and undoes the Learnathon designs without an API', async t => {
+const compact = text => text.replace(/\s+/g, '')
+
+async function exercise(browser, url, { mobile = false, local = false } = {}) {
+  const page = await browser.newPage({
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce',
+  })
+  page.setDefaultTimeout(10000)
+  const { origin } = new URL(url)
+  const { targets } = JSON.parse(await readFile(join(root, 'examples/pace/versions.json'), 'utf8'))
+  const source = await readFile(join(root, 'examples/pace/Home.css'), 'utf8')
+  const errors = []
+  const actions = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  await page.route(/^https?:/, route => {
+    const request = route.request()
+    const location = new URL(request.url())
+    if (location.origin !== origin) {
+      errors.push('Unexpected request to ' + location.href)
+      return route.abort()
+    }
+    if (location.pathname === '/api') actions.push(request.postDataJSON().action)
+    return route.continue()
+  })
+  await page.goto(url)
+  await page.locator('.workspace').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert.equal(await page.locator('#file').textContent(), 'Pace / Home')
+  const screen = page.locator('#screen')
+  const rect = await screen.boundingBox()
+  assert.ok(rect.width > 0 && rect.height > rect.width)
+  const press = control => mobile ? control.tap() : control.click()
+  const code = page.locator('#sample-code')
+  if (mobile && await code.isHidden()) await press(page.getByRole('button', { name: 'Show code' }))
+  assert.ok(await code.isVisible())
+  await press(code.getByRole('button', { name: 'Show styles for Workout card' }))
+  assert.equal(await page.locator('.element-menu').inputValue(), '1')
+  assert.equal(await page.locator('.history-target[aria-pressed=true]').getAttribute('data-id'), '1')
+
+  const image = () => screen.getAttribute('src')
+  const current = await image()
+  for (const id of local ? [2] : [0, 1, 2]) {
+    const { versions } = targets[id]
+    if (!local) {
+      await press(page.locator('[data-catch="' + id + '"]'))
+      assert.equal(await page.locator('.element-menu').inputValue(), String(id))
+    }
+    const target = page.locator('.history-target[data-id="' + id + '"]')
+    const box = await target.boundingBox()
+    const phone = await screen.boundingBox()
+    assert.ok(box.x >= phone.x && box.y >= phone.y && box.x + box.width <= phone.x + phone.width &&
+      box.y + box.height <= phone.y + phone.height, targets[id].name + ' should fit the phone')
+    await press(target)
+    assert.equal(compact(await code.locator('[aria-pressed=true]').textContent()), compact(versions[0].css))
+    assert.equal(await page.locator('#versions .version').count(), 4)
+    assert.equal(compact(await code.textContent()), compact(source))
+    const unique = new Set([current])
+    const choices = mobile ? [1, 2, 3] : [1]
+    for (const choice of choices) {
+      await press(page.locator('[data-choice="' + choice + '"]'))
+      const pick = await image()
+      unique.add(pick)
+      const preview = applyPatch(source, versions[choice].patch)
+      assert.equal(compact(await code.textContent()), compact(preview))
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      if (choice === 1) {
+        await press(page.getByRole('button', { name: 'View changes' }))
+        assert.equal(compact(await page.locator('#modal .diff').textContent()), compact(versions[choice].patch))
+        await press(page.locator('#close'))
+      }
+      await press(page.getByRole('button', { name: 'Use this version' }))
+      assert.ok(await image() === pick)
+      assert.equal(compact(await code.textContent()), compact(preview))
+      assert.ok(await page.locator('#backup').isHidden())
+      await press(page.getByRole('button', { name: 'Undo', exact: true }))
+      assert.ok(await image() === current)
+      assert.equal(compact(await code.textContent()), compact(source))
+      assert.ok(await page.locator('#restore').isDisabled())
+    }
+    assert.equal(unique.size, choices.length + 1)
+  }
+  assert.deepEqual(actions, local ? ['model'] : [])
+  assert.deepEqual(errors, [])
+  await page.close()
+}
+
+test('the static Pace demo previews, applies and undoes home screen styles without an API', async t => {
   const folder = await mkdtemp(join(tmpdir(), 'frogit-landing-'))
   t.after(() => rm(folder, { recursive: true, force: true }))
   const directory = join(folder, 'site')
@@ -49,43 +139,24 @@ test('the mobile demo previews, applies and undoes the Learnathon designs withou
   const origin = await serve(t, directory)
   const browser = await launch()
   t.after(() => browser.close())
-  const page = await browser.newPage({
-    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', acceptDownloads: true,
-  })
-  page.setDefaultTimeout(20000)
-  const errors = []
-  page.on('pageerror', error => errors.push(error.message))
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-  await page.route(/^https?:/, route => {
-    const url = new URL(route.request().url())
-    if (url.origin === origin && url.pathname !== '/api') return route.continue()
-    errors.push('Unexpected request to ' + url.href)
-    return route.abort()
-  })
-  await page.goto(origin)
-  await page.locator('.workspace').waitFor()
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await exercise(browser, origin, { mobile: true })
+  await exercise(browser, origin)
+})
 
-  const image = () => page.locator('#screen').getAttribute('src')
-  const current = await image()
-  for (const [target, id] of [['.f-browse', '2'], ['.f-ticket', '0'], ['.f-type', '1']]) {
-    await page.locator(target).tap()
-    assert.equal(await page.locator('.element-menu').inputValue(), id)
-    await page.locator('.history-target[data-id="' + id + '"]').tap()
-    assert.equal(await page.locator('#versions .version').count(), 4)
-    const unique = new Set([current])
-    for (const choice of [1, 2, 3]) {
-      await page.locator('[data-choice="' + choice + '"]').tap()
-      const pick = await image()
-      unique.add(pick)
-      await page.getByRole('button', { name: 'Use this version' }).tap()
-      assert.ok(await image() === pick)
-      assert.ok(await page.locator('#backup').isHidden())
-      await page.getByRole('button', { name: 'Undo', exact: true }).tap()
-      assert.ok(await image() === current)
-      assert.ok(await page.locator('#restore').isDisabled())
-    }
-    assert.equal(unique.size, 4)
-  }
-  assert.deepEqual(errors, [])
+test('frogit demo --no-open serves the Pace picker without sending file changes', { timeout: 60000 }, async t => {
+  const child = spawn(process.execPath, ['bin/frogit.js', 'demo', '--no-open'], {
+    cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const closed = once(child, 'close')
+  t.after(async () => {
+    child.kill('SIGTERM')
+    const timer = setTimeout(() => child.kill('SIGKILL'), 10000)
+    try { await closed } finally { clearTimeout(timer) }
+  })
+  const lines = createInterface({ input: child.stdout })
+  const [url] = await Promise.race([once(lines, 'line', { signal: t.signal }), closed.then(() => [])])
+  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/#[a-f0-9]{64}$/)
+  const browser = await launch()
+  t.after(() => browser.close())
+  await exercise(browser, url, { local: true })
 })

@@ -29,18 +29,31 @@ try {
   await tab.evaluate(() => document.fonts.ready)
   const capture = async () => 'data:image/png;base64,' + (await tab.screenshot()).toString('base64')
   const after = await capture()
+  const style = await tab.locator('link[href="Home.css"]').evaluateHandle(link => {
+    const style = document.createElement('style')
+    link.replaceWith(style)
+    return style
+  })
   const targets = []
   for (const [selector, name, ...titles] of looks) {
     const { x, y, width, height } = await tab.locator(selector).boundingBox()
     const box = { x: x * scale, y: y * scale, w: width * scale, h: height * scale }
     const versions = []
-    const [rule, ...alternatives] = rules.map(list => list.find(node => node.selector === selector))
-    versions.push({ title: titles[0], css: rule.toString(), image: null })
-    for (const [i, alternative] of alternatives.entries()) {
+    const choices = rules.map(list => list.find(node => node.selector === selector))
+    for (const [i, alternative] of choices.entries()) {
       // Always start with the same file. An earlier choice must never leak
       // into another element's preview, displayed source or patch.
       const css = alternative.toString()
-      const next = current.replace(rule.toString(), css)
+      const next = current.replace(choices[0].toString(), css)
+      await style.evaluate((style, text) => { style.textContent = text }, next)
+      // Keep the interactive outline aligned as rounded corners change.
+      const radius = await tab.locator(selector).evaluate(element => {
+        const px = parseFloat(getComputedStyle(element).borderTopLeftRadius)
+        return 100 * px / element.offsetWidth + '% / ' + 100 * px / element.offsetHeight + '%'
+      })
+      const version = { title: titles[i], css, radius, image: null }
+      versions.push(version)
+      if (i === 0) continue
       const edits = splitChanges(page, current, next)
       if (edits.length !== 1 || edits[0].label.split(' · ')[0] !== selector) {
         throw new Error('Expected a single rule change for ' + selector)
@@ -48,19 +61,14 @@ try {
       const files = new Map([[page, next]])
       const patch = patchFor(base, files)
       await verify(base, files, patch)
-      await tab.evaluate(text => {
-        const style = document.querySelector('#version') ?? document.createElement('style')
-        style.id = 'version'
-        style.textContent = text
-        document.querySelector('link[href="Home.css"], #version').replaceWith(style)
-      }, next)
-      versions.push({ title: titles[i + 1], css, patch, image: await capture() })
+      version.patch = patch
+      version.image = await capture()
     }
     targets.push({ name, box, versions })
   }
   if (failed.length) throw new Error('Unavailable Pace assets: ' + failed.join(', '))
   await writeFile(new URL('versions.json', folder), JSON.stringify({
-    name: 'Pace', page, revision: 'sample', source: current,
+    name: 'Pace', page, revision: 'sample',
     width: viewport.width * scale, height: viewport.height * scale, after, targets,
   }))
 } finally {
