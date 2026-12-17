@@ -235,6 +235,17 @@ test('conditional helpers keep inactive code and respect existing Tailwind break
   assert.equal(await read(), jsx)
 })
 
+test('a preview measures final geometry even when the live style animates height', async t => {
+  const jsx = 'export const Nav = () => <button id="buy" className="tall">Buy</button>'
+  const css = 'button { transition: height 2s; } .tall { height: 80px } .short { height: 65px }'
+  const { open } = await styledApp(t, {
+    jsx, earlier: jsx.replace('tall', 'short'), filename: 'motion.css', css, old: css,
+    markup: () => '<style>' + css + '</style><button id="buy" class="tall">Buy</button>',
+  })
+  const { versions } = await (await open()).versions(0)
+  assert.deepEqual(versions.map(v => v.box.h), [80, 65])
+})
+
 test('a removed global CSS class is reported before saving', async t => {
   const jsx = 'export const Nav = () => <button className="current">Join</button>'
   const css = '.current { background: red; padding: 30px }'

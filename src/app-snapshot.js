@@ -1,3 +1,5 @@
+import { readyForCapture } from './render.js'
+
 // Only the explicitly supplied local route runs scripts. Capture its hydrated
 // markup and assets once. No preview needs the app server or its runtime.
 export async function appSnapshot(browser, url, viewport) {
@@ -84,8 +86,16 @@ export async function appSnapshot(browser, url, viewport) {
         return route.abort()
       })
       await tab.goto(address, { timeout: 12000 })
-      await tab.evaluate(() => document.fonts.ready)
+      // The snapshot is a still frame. Measure the new layout immediately,
+      // without reading an intermediate width or height from a transition.
+      await tab.evaluate(() => {
+        const style = document.createElement('style')
+        style.textContent = '*, *::before, *::after { transition: none !important; }'
+        document.head.append(style)
+      })
+      await readyForCapture(tab)
       const result = await inspect(tab)
+      await readyForCapture(tab)
       const png = await tab.screenshot({ timeout: 10000, animations: 'disabled' })
       return { png, result }
     } finally { await ctx.close() }

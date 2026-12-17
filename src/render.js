@@ -15,10 +15,31 @@ export async function launch() {
     [{ channel: 'chrome' }, {}, { channel: 'msedge' }]
   for (const opts of choices) {
     try {
-      return await chromium.launch({ headless: true, handleSIGINT: false, handleSIGTERM: false, ...opts, args: ['--disable-background-networking'] })
+      // Hashes distinguish visual changes. GPU rasterization can turn one
+      // resized photo into several different PNGs across isolated contexts.
+      return await chromium.launch({ headless: true, handleSIGINT: false, handleSIGTERM: false, ...opts,
+        args: ['--disable-background-networking', '--disable-gpu'] })
     } catch { /* Try the next installed browser. */ }
   }
   throw new Error('Install Chrome or Edge, or set FROGIT_CHROME to your Chromium executable.')
+}
+
+// A loaded image with decoding="async" can still be blank in the first
+// screenshot. Wait for visible pixels, including images moved by an edit.
+// Never let an unavailable font or image hold the review open indefinitely.
+export async function readyForCapture(tab) {
+  const ready = tab.evaluate(async () => {
+    const visible = [...document.images].filter(image => {
+      const { top, right, bottom, left } = image.getBoundingClientRect()
+      return top < innerHeight && left < innerWidth && bottom > 0 && right > 0
+    })
+    await Promise.allSettled([document.fonts.ready, ...visible.map(image => image.decode())])
+  })
+  // Timers inside a script-disabled page may never fire.
+  let timer
+  try {
+    await Promise.race([ready, new Promise(resolve => { timer = setTimeout(resolve, 3000) })])
+  } finally { clearTimeout(timer) }
 }
 
 // Every render gets an isolated browser context. Serve only captured local files.
@@ -59,10 +80,8 @@ export function renderer(browser, source, { width, height }) {
         } catch { await route.abort().catch(() => {}) }
       })
       await tab.goto(target, { waitUntil: 'load', timeout: 12000 })
-      if (inspect) {
-        await tab.evaluate(() => document.fonts.ready)
-        await inspect(tab)
-      }
+      await readyForCapture(tab)
+      if (inspect) await inspect(tab)
       const image = await tab.screenshot({ timeout: 10000, animations: 'disabled' })
       return image
     } finally { await ctx.close() }
